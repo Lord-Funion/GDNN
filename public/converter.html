@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>GDNN Video Converter</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <div class="app-shell converter-shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark"></span>
+          <span>GDNN Video Converter</span>
+        </div>
+        <div class="status-strip" aria-live="polite">
+          <span id="loadState">No log</span>
+          <span id="frameState">0 frames</span>
+          <span id="recordState">Idle</span>
+        </div>
+        <nav class="nav-actions">
+          <a class="link-button" href="/">Trainer</a>
+        </nav>
+      </header>
+
+      <main class="converter-main">
+        <section class="converter-panel">
+          <label>
+            <span>Training log</span>
+            <input id="fileInput" type="file" accept=".jsonl,.ndjson,application/x-ndjson,text/plain">
+          </label>
+
+          <div>
+            <span class="subtle-label">Saved logs</span>
+            <div id="serverLogs" class="log-list"></div>
+          </div>
+
+          <div class="field-grid compact-grid">
+            <label>
+              <span>Video FPS</span>
+              <input id="fpsInput" type="number" min="12" max="60" step="1" value="30">
+            </label>
+            <label>
+              <span>Playback speed</span>
+              <input id="playbackInput" type="number" min="1" max="30" step="1" value="4">
+            </label>
+          </div>
+
+          <div class="button-row">
+            <button id="recordButton" class="primary-button" type="button" disabled>Record WebM</button>
+            <a id="downloadLink" class="link-button" href="#" download hidden>Download video</a>
+          </div>
+          <p id="converterMessage" class="form-error" role="status"></p>
+        </section>
+
+        <section class="replay-stage">
+          <canvas id="replayCanvas" width="1280" height="720"></canvas>
+        </section>
+      </main>
+    </div>
+
+    <script src="/converter.js"></script>
+  </body>
+</html>

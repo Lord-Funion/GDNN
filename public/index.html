@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>GDNN Trainer</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark"></span>
+          <span>GDNN Trainer</span>
+        </div>
+        <div class="status-strip" aria-live="polite">
+          <span id="runState">Idle</span>
+          <span id="timerText">0h 0m</span>
+          <span id="logState">No log</span>
+        </div>
+        <nav class="nav-actions">
+          <button id="stopButton" class="icon-button danger" type="button" disabled title="Stop training">Stop</button>
+          <a class="link-button" href="/converter" target="_blank" rel="noreferrer">Video converter</a>
+        </nav>
+      </header>
+
+      <main class="stage">
+        <canvas id="gameCanvas" width="1280" height="720"></canvas>
+
+        <section class="metrics-panel" aria-label="Training metrics">
+          <div>
+            <span>Generation</span>
+            <strong id="generationText">0</strong>
+          </div>
+          <div>
+            <span>Alive</span>
+            <strong id="aliveText">0</strong>
+          </div>
+          <div>
+            <span>Best distance</span>
+            <strong id="bestText">0</strong>
+          </div>
+          <div>
+            <span>Difficulty</span>
+            <strong id="difficultyText">0%</strong>
+          </div>
+        </section>
+
+        <section id="launchOverlay" class="launch-overlay">
+          <form id="launchForm" class="launch-panel">
+            <h1>Neural Dash Lab</h1>
+            <div class="field-grid">
+              <label>
+                <span>Duration</span>
+                <input id="durationInput" name="duration" value="0h 2m" inputmode="text" autocomplete="off">
+              </label>
+              <label>
+                <span>Population</span>
+                <input id="populationInput" name="population" type="number" min="8" max="300" step="1" value="80">
+              </label>
+              <label>
+                <span>Simulation speed</span>
+                <input id="speedInput" name="speed" type="range" min="1" max="40" step="1" value="10">
+              </label>
+              <label>
+                <span>Log FPS</span>
+                <input id="logFpsInput" name="logFps" type="number" min="5" max="30" step="1" value="20">
+              </label>
+            </div>
+            <p id="formError" class="form-error" role="alert"></p>
+            <div class="button-row">
+              <button class="primary-button" type="submit">Start training</button>
+            </div>
+          </form>
+        </section>
+
+        <section id="finishPanel" class="finish-panel" hidden>
+          <strong>Training complete</strong>
+          <span id="finishSummary"></span>
+          <div class="button-row">
+            <a id="openLogLink" class="link-button" href="#" target="_blank" rel="noreferrer">Open log</a>
+            <a class="primary-button" href="/converter" target="_blank" rel="noreferrer">Convert video</a>
+            <button id="restartButton" class="icon-button" type="button">New run</button>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
