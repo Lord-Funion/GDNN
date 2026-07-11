@@ -360,6 +360,7 @@
       this.jumps = 0;
       this.fitness = 0;
       this.deathReason = "";
+      this.trajectory = [];
     }
 
     step(level) {
@@ -667,6 +668,16 @@
           continue;
         }
         const reason = agent.step(this.level);
+        if (this.generationTick === 1 || this.generationTick % 3 === 0 || reason) {
+          agent.trajectory.push([
+            this.generationTick,
+            round(agent.x, 1),
+            round(agent.y, 1),
+            round(agent.vy, 2),
+            agent.action,
+            agent.grounded ? 1 : 0,
+          ]);
+        }
         if (reason) {
           this.logger.emit({
             type: "death",
@@ -695,6 +706,7 @@
         this.bestEverFitness = best.fitness;
         this.bestEverBrain = best.brain.clone();
         this.bestEverGeneration = this.generation;
+        this.emitBestRun(best);
       }
 
       this.logger.emit({
@@ -728,6 +740,30 @@
       }
 
       this.beginGeneration(next);
+    }
+
+    emitBestRun(agent) {
+      for (const state of agent.trajectory) {
+        const [tick, x, y, vy, action, grounded] = state;
+        const cameraX = Math.max(0, x - 260);
+        const snapshot = [agent.id, x, y, vy, action, grounded];
+        this.logger.emit({
+          type: "best_run_frame",
+          t: round(tick / 60, 3),
+          tick,
+          generation: this.generation,
+          alive: grounded || y <= MAX_FALL_Y ? 1 : 0,
+          bestFitness: round(agent.fitness, 2),
+          generationBest: round(agent.fitness, 2),
+          runFitness: round(agent.fitness, 2),
+          speed: round(speedFor(x), 3),
+          difficulty: round(difficultyAt(x), 4),
+          cameraX: round(cameraX, 1),
+          focus: snapshot,
+          agents: [snapshot],
+          obstacles: this.level.snapshot(cameraX - 120, cameraX + VIEW_W + 160),
+        });
+      }
     }
 
     focusAgent() {
@@ -793,6 +829,13 @@
       }
       this.stopping = true;
       this.active = false;
+      const currentBest = [...this.agents].sort((a, b) => b.fitness - a.fitness)[0];
+      if (currentBest && currentBest.fitness > this.bestEverFitness) {
+        this.bestEverFitness = currentBest.fitness;
+        this.bestEverBrain = currentBest.brain.clone();
+        this.bestEverGeneration = this.generation;
+        this.emitBestRun(currentBest);
+      }
       const summary = {
         generations: this.generation,
         bestFitness: round(this.bestEverFitness, 2),
