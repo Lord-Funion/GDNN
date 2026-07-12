@@ -59,6 +59,16 @@ Remove-Item -LiteralPath gdnn-public.tar.gz
 
 Check the document root in the GoDaddy File Manager before running those commands. Add-on domains can use a directory other than `~/public_html`. Existing files should be backed up before replacing the root site. `git archive` intentionally excludes ignored local Geometry Dash textures.
 
+To deliberately package the prepared local texture folder with the website, use the opt-in packager instead:
+
+```powershell
+python tools/package_public_site.py --include-gd-assets
+scp dist/gdnn-public-with-gd-assets.tar.gz user@host:~/public_html/GDNN/
+ssh user@host "cd ~/public_html/GDNN && tar -xzf gdnn-public-with-gd-assets.tar.gz && rm gdnn-public-with-gd-assets.tar.gz"
+```
+
+The resulting site serves the manifest at `/GDNN/local-assets/gd/manifest.json`, and the existing texture loader uses it automatically. Hosted asset files are publicly downloadable, so only use this option when you have permission to publish them. Direct folder-upload instructions are in [`docs/GODADDY.md`](docs/GODADDY.md).
+
 ## Files
 
 - `server.py`: local server, level importer endpoint, and disk logger.
@@ -74,4 +84,5 @@ Check the document root in the GoDaddy File Manager before running those command
 - `public/.htaccess`: Apache routes for the hosted PHP API.
 - `tools/build_gameplay_objects.py`: reproducible gameplay-object catalog builder.
 - `tools/install_gd_textures.py`: Steam discovery and local-only texture manifest installer.
+- `tools/package_public_site.py`: tracked-site packager with opt-in local texture inclusion.
 - `logs/`: generated training logs.
