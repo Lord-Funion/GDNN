@@ -12,6 +12,10 @@ python server.py
 
 The app opens at `http://127.0.0.1:8765/` or the next available port. Enter a duration such as `30s`, `2m 30s`, or `0h 2m 30s`. Simulation speed is adjustable from 1 to 60 steps per display frame, and movement logging is adjustable from 5 to 60 FPS. Logs are written to `logs/`.
 
+On Windows, the local server automatically looks for Steam app `322170` and prepares the installed Geometry Dash atlases the first time it starts. The trainer and converter then use the local background, ground, object, portal, pad, orb, hazard, and player-mode textures. Run `python tools/install_gd_textures.py` to refresh them after a game update or pass `--resources "C:\path\to\Geometry Dash\Resources"` for a custom Steam library. See [`docs/LOCAL_TEXTURES.md`](docs/LOCAL_TEXTURES.md) for details.
+
+The copied RobTop files live in ignored `public/local-assets/` and are never part of Git. When that directory is unavailable, including on the public website, GDNN automatically uses its original canvas artwork.
+
 Choose **Level ID** under **Course** and enter a public Geometry Dash level ID to train on its layout. For example, `6508283` imports ReTraY. The first request is fetched from public level data and cached in `level-cache/`; later local runs can use the cached copy.
 
 Imported courses preserve true solids, slopes, spikes, saws, damage blocks, pads, orbs, speed changes, gravity, size, dual, teleport, all eight mode portals, D/J/S/H/F letter blocks, and force zones. Cube, ship, ball, UFO, wave, robot, spider, and swing each use separate controls and physics. Objects marked **No Touch**, fake hazards, decorative block pieces, music, color effects, and visual triggers are omitted from collision. See [`docs/MAP_DATA.md`](docs/MAP_DATA.md) for the exact supported subset and limitations.
@@ -46,13 +50,14 @@ If cPanel checks out the entire repository directly into `GDNN/`, the root `.hta
 For this repository, a typical SSH deployment from the project directory is:
 
 ```powershell
+git archive --format=tar.gz --output gdnn-public.tar.gz HEAD:public
 ssh user@host "mkdir -p ~/public_html/GDNN/logs ~/public_html/GDNN/level-cache"
-scp -r public/* user@host:~/public_html/GDNN/
-scp public/.htaccess user@host:~/public_html/GDNN/.htaccess
-ssh user@host "chmod 755 ~/public_html/GDNN/logs ~/public_html/GDNN/level-cache"
+scp gdnn-public.tar.gz user@host:~/public_html/GDNN/
+ssh user@host "cd ~/public_html/GDNN && tar -xzf gdnn-public.tar.gz && rm gdnn-public.tar.gz && chmod 755 logs level-cache"
+Remove-Item -LiteralPath gdnn-public.tar.gz
 ```
 
-Check the document root in the GoDaddy File Manager before running those commands. Add-on domains can use a directory other than `~/public_html`. Existing files should be backed up before replacing the root site.
+Check the document root in the GoDaddy File Manager before running those commands. Add-on domains can use a directory other than `~/public_html`. Existing files should be backed up before replacing the root site. `git archive` intentionally excludes ignored local Geometry Dash textures.
 
 ## Files
 
@@ -64,7 +69,9 @@ Check the document root in the GoDaddy File Manager before running those command
 - `public/data/gameplay-objects.js`: generated collision-safe object catalog.
 - `public/converter.html`: log-to-video page.
 - `public/converter.js`: replay parser and WebM recorder.
+- `public/gd-textures.js`: optional local Geometry Dash atlas renderer with canvas fallback.
 - `public/api.php`: PHP logger used by GoDaddy/cPanel hosting.
 - `public/.htaccess`: Apache routes for the hosted PHP API.
 - `tools/build_gameplay_objects.py`: reproducible gameplay-object catalog builder.
+- `tools/install_gd_textures.py`: Steam discovery and local-only texture manifest installer.
 - `logs/`: generated training logs.

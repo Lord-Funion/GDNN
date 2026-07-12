@@ -65,7 +65,7 @@ if ($action === 'start') {
     $name = 'training_' . date('Ymd_His') . '_' . $duration . '_' . $sessionId . '.jsonl';
     $header = [
         'type' => 'session_start', 'serverTime' => microtime(true), 'sessionId' => $sessionId,
-        'logVersion' => 1, 'durationLabel' => $duration, 'durationMs' => $payload['durationMs'] ?? null,
+        'logVersion' => 2, 'durationLabel' => $duration, 'durationMs' => $payload['durationMs'] ?? null,
         'seed' => $payload['seed'] ?? null, 'population' => $payload['population'] ?? null,
         'settings' => $payload['settings'] ?? new stdClass(), 'network' => $payload['network'] ?? new stdClass(),
     ];

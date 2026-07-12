@@ -323,7 +323,7 @@
     const fixed = blocks.filter((block) => !mergeableSet.has(block));
     const rows = new Map();
     for (const block of mergeable) {
-      const key = `${Math.round(block.y * 2) / 2}:${Math.round(block.h * 2) / 2}`;
+      const key = `${block.sourceId || 0}:${Math.round(block.y * 2) / 2}:${Math.round(block.h * 2) / 2}`;
       if (!rows.has(key)) rows.set(key, []);
       rows.get(key).push(block);
     }

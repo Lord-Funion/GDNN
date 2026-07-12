@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import plistlib
 import socket
 import threading
 import time
@@ -190,7 +191,7 @@ class Handler(BaseHTTPRequestHandler):
             "type": "session_start",
             "serverTime": time.time(),
             "sessionId": session_id,
-            "logVersion": 1,
+            "logVersion": 2,
             "durationLabel": duration_label,
             "durationMs": payload.get("durationMs"),
             "seed": payload.get("seed"),
@@ -283,6 +284,18 @@ def find_port(start: int) -> int:
 def main() -> None:
     PUBLIC.mkdir(exist_ok=True)
     LOGS.mkdir(exist_ok=True)
+    texture_manifest = PUBLIC / "local-assets" / "gd" / "manifest.json"
+    if not texture_manifest.exists():
+        try:
+            from tools.install_gd_textures import install
+
+            summary = install(quiet=True)
+            print(
+                "Loaded local Geometry Dash textures "
+                f"({summary['frames']} frames, {summary['objects']} mapped objects)."
+            )
+        except (FileNotFoundError, OSError, ValueError, plistlib.InvalidFileException) as exc:
+            print(f"Local Geometry Dash textures unavailable; using canvas fallback: {exc}")
     port = find_port(DEFAULT_PORT)
     address = (HOST, port)
     url = f"http://{HOST}:{port}/"
