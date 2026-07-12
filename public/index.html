@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>GDNN Trainer</title>
-    <link rel="stylesheet" href="styles.css?v=20260712">
+    <link rel="stylesheet" href="styles.css?v=20260712c">
   </head>
   <body>
     <div class="app-shell">
@@ -50,6 +50,23 @@
           <form id="launchForm" class="launch-panel">
             <h1>Neural Dash Lab</h1>
             <div class="field-grid">
+              <div class="course-picker">
+                <span>Course</span>
+                <div class="segmented-control" role="radiogroup" aria-label="Training course">
+                  <label>
+                    <input id="endlessModeInput" type="radio" name="courseMode" value="endless" checked>
+                    <span>Endless</span>
+                  </label>
+                  <label>
+                    <input id="levelModeInput" type="radio" name="courseMode" value="level">
+                    <span>Level ID</span>
+                  </label>
+                </div>
+              </div>
+              <label id="levelIdField" hidden>
+                <span>Geometry Dash level ID</span>
+                <input id="levelIdInput" name="levelId" type="number" min="1" max="999999999" step="1" value="6508283">
+              </label>
               <label>
                 <span>Duration</span>
                 <input id="durationInput" name="duration" value="0h 2m 0s" inputmode="text" autocomplete="off">
@@ -87,6 +104,7 @@
     </div>
 
     <script src="data/rated-patterns.js?v=20260712"></script>
-    <script src="app.js?v=20260712"></script>
+    <script src="gd-level.js?v=20260712a"></script>
+    <script src="app.js?v=20260712c"></script>
   </body>
 </html>

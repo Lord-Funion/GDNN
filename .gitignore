@@ -4,3 +4,4 @@ __pycache__/
 Thumbs.db
 logs/*.jsonl
 !logs/training_20260704_155155_0h1m_33402900d37f.jsonl
+level-cache/*.json

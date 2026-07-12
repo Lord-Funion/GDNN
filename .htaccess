@@ -3,7 +3,7 @@ RewriteEngine On
 
 # Keep repository internals private when the full repository is the web root.
 RewriteRule (^|/)\. - [F,L]
-RewriteRule ^(?:docs|tools)(?:/|$) - [F,L,NC]
+RewriteRule ^(?:docs|tools|level-cache)(?:/|$) - [F,L,NC]
 RewriteRule ^(?:README\.md|server\.py|run\.bat)$ - [F,L,NC]
 
 # Publish public/ without exposing it in the browser URL.

@@ -18,6 +18,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   width: 100%;
@@ -192,6 +196,61 @@ a {
 .launch-panel label {
   display: grid;
   gap: 7px;
+}
+
+.course-picker {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 7px;
+}
+
+.course-picker > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.segmented-control {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-height: 42px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #0a1018;
+}
+
+.segmented-control label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.segmented-control input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.segmented-control label span {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 6px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.segmented-control input:checked + span {
+  color: #06120e;
+  background: var(--green);
+  font-weight: 800;
+}
+
+.segmented-control input:focus-visible + span {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
 }
 
 .launch-panel input {

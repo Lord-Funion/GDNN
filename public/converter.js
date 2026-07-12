@@ -17,7 +17,7 @@
   const VIEW_H = 720;
   const FLOOR_Y = 590;
   const PLAYER = 34;
-  const CODE_KIND = { 1: "spike", 2: "block", 3: "gap" };
+  const CODE_KIND = { 1: "spike", 2: "block", 3: "gap", 4: "pad", 5: "orb", 6: "speed" };
 
   let replay = null;
   let recording = false;
@@ -175,12 +175,16 @@
     if (!Array.isArray(value) || value.length < 5) {
       return null;
     }
+    const height = Number(value[3]) || 0;
+    const encodedY = Number(value[5]);
     return {
       kind: CODE_KIND[value[0]] || "spike",
       x: Number(value[1]) || 0,
       w: Number(value[2]) || 0,
-      h: Number(value[3]) || 0,
+      h: height,
       challenge: Number(value[4]) || 0,
+      y: Number.isFinite(encodedY) ? encodedY : FLOOR_Y - height,
+      rotation: Number(value[6]) || 0,
     };
   }
 
@@ -361,6 +365,12 @@
         drawSpike(item, cameraX);
       } else if (item.kind === "block") {
         drawBlock(item, cameraX);
+      } else if (item.kind === "pad") {
+        drawPad(item, cameraX);
+      } else if (item.kind === "orb") {
+        drawOrb(item, cameraX);
+      } else if (item.kind === "speed") {
+        drawSpeedPortal(item, cameraX);
       }
     }
   }
@@ -380,15 +390,17 @@
 
   function drawSpike(item, cameraX) {
     const x = item.x - cameraX;
-    const y = FLOOR_Y;
+    const y = item.y ?? FLOOR_Y - item.h;
     ctx.save();
+    ctx.translate(x + item.w / 2, y + item.h / 2);
+    ctx.rotate((item.rotation || 0) * Math.PI / 180);
     ctx.fillStyle = challengeColor(item);
     ctx.strokeStyle = "rgba(0, 0, 0, 0.34)";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + item.w * 0.5, y - item.h);
-    ctx.lineTo(x + item.w, y);
+    ctx.moveTo(-item.w / 2, item.h / 2);
+    ctx.lineTo(0, -item.h / 2);
+    ctx.lineTo(item.w / 2, item.h / 2);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
@@ -397,11 +409,47 @@
 
   function drawBlock(item, cameraX) {
     const x = item.x - cameraX;
-    const y = FLOOR_Y - item.h;
+    const y = item.y ?? FLOOR_Y - item.h;
     ctx.fillStyle = challengeColor(item);
     ctx.fillRect(x, y, item.w, item.h);
     ctx.fillStyle = "rgba(5, 8, 12, 0.25)";
     ctx.fillRect(x + 5, y + 5, Math.max(0, item.w - 10), Math.max(0, item.h - 10));
+  }
+
+  function drawPad(item, cameraX) {
+    const x = item.x - cameraX;
+    ctx.fillStyle = "#f6c85f";
+    ctx.beginPath();
+    ctx.moveTo(x, item.y + item.h);
+    ctx.lineTo(x + 5, item.y);
+    ctx.lineTo(x + item.w - 5, item.y);
+    ctx.lineTo(x + item.w, item.y + item.h);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawOrb(item, cameraX) {
+    const x = item.x - cameraX + item.w / 2;
+    const y = item.y + item.h / 2;
+    ctx.save();
+    ctx.strokeStyle = "#f6c85f";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(x, y, item.w * 0.42, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(246, 200, 95, 0.28)";
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawSpeedPortal(item, cameraX) {
+    const x = item.x - cameraX;
+    ctx.save();
+    ctx.strokeStyle = "#5fc9f3";
+    ctx.lineWidth = 4;
+    ctx.setLineDash([8, 6]);
+    ctx.strokeRect(x, item.y, item.w, item.h);
+    ctx.restore();
   }
 
   function drawAgents(agents, focus, cameraX) {
