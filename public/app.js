@@ -71,21 +71,22 @@
   }
 
   function parseDuration(text) {
-    const match = String(text).trim().toLowerCase().match(/^(\d+)\s*h\s+(\d+)\s*m$/)
-      || String(text).trim().toLowerCase().match(/^(\d+)\s*h\s*(\d+)\s*m$/);
-    if (!match) {
-      throw new Error("Use the format 0h 0m.");
+    const match = String(text).trim().toLowerCase()
+      .match(/^(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?\s*(?:(\d+)\s*s)?$/);
+    if (!match || match.slice(1).every((value) => value === undefined)) {
+      throw new Error("Use 30s or the format 0h 2m 30s.");
     }
-    const hours = Number(match[1]);
-    const minutes = Number(match[2]);
-    if (!Number.isFinite(hours) || !Number.isFinite(minutes) || hours < 0 || minutes < 0 || minutes > 59) {
-      throw new Error("Use hours and minutes, like 0h 15m.");
-    }
-    const durationMs = (hours * 60 + minutes) * 60 * 1000;
+    const totalSeconds = Number(match[1] || 0) * 3600
+      + Number(match[2] || 0) * 60
+      + Number(match[3] || 0);
+    const durationMs = totalSeconds * 1000;
     if (durationMs <= 0) {
-      throw new Error("Use at least 0h 1m.");
+      throw new Error("Use at least 1s.");
     }
-    return { hours, minutes, durationMs, label: `${hours}h ${minutes}m` };
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    return { hours, minutes, seconds, durationMs, label: `${hours}h ${minutes}m ${seconds}s` };
   }
 
   function formatRemaining(ms) {
@@ -93,10 +94,7 @@
     const h = Math.floor(safe / 3600);
     const m = Math.floor((safe % 3600) / 60);
     const s = safe % 60;
-    if (h > 0) {
-      return `${h}h ${m}m`;
-    }
-    return `${m}m ${String(s).padStart(2, "0")}s`;
+    return `${h}h ${m}m ${String(s).padStart(2, "0")}s`;
   }
 
   function formatInt(value) {
@@ -662,7 +660,9 @@
           continue;
         }
         const reason = agent.step(this.level);
-        if (this.generationTick === 1 || this.generationTick % 3 === 0 || reason) {
+        const trajectoryFrame = Math.floor(this.generationTick * this.settings.logFps / 60);
+        const previousTrajectoryFrame = Math.floor((this.generationTick - 1) * this.settings.logFps / 60);
+        if (this.generationTick === 1 || trajectoryFrame > previousTrajectoryFrame || reason) {
           agent.trajectory.push([
             this.generationTick,
             round(agent.x, 1),
@@ -850,7 +850,7 @@
     const duration = parseDuration(durationInput.value);
     const population = clamp(Number(populationInput.value), 8, 300);
     const simSpeed = clamp(Number(speedInput.value), 1, 40);
-    const logFps = clamp(Number(logFpsInput.value), 5, 30);
+    const logFps = clamp(Number(logFpsInput.value), 5, 60);
     if (!Number.isFinite(population) || !Number.isFinite(simSpeed) || !Number.isFinite(logFps)) {
       throw new Error("Check the numeric settings.");
     }
@@ -906,6 +906,9 @@
     }
     stopButton.disabled = true;
     runState.textContent = reason === "duration" ? "Complete" : "Stopped";
+    if (reason === "duration") {
+      timerText.textContent = "0h 0m 00s";
+    }
     await trainer.stop(reason);
 
     const best = trainer.bestEverFitness;
@@ -925,7 +928,7 @@
     stopButton.disabled = true;
     runState.textContent = "Idle";
     logState.textContent = "No log";
-    timerText.textContent = "0h 0m";
+    timerText.textContent = "0h 0m 00s";
     trainer = null;
   }
 

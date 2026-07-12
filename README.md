@@ -10,11 +10,11 @@ Double-click `run.bat`, or run:
 python server.py
 ```
 
-The app opens at `http://127.0.0.1:8765/` or the next available port. Enter a training duration in `0h 0m` format, start training, and logs will be written to `logs/`.
+The app opens at `http://127.0.0.1:8765/` or the next available port. Enter a duration such as `30s`, `2m 30s`, or `0h 2m 30s`, choose a training-log rate from 5 to 60 FPS, and start training. Logs are written to `logs/`.
 
 ## Video Converter
 
-Open the converter from the app toolbar, or go to `/converter`. Pick one of the JSONL logs from `logs/` or upload a log file. The converter finds the highest-fitness run in that training session, shows only its winning agent, and records that run into a `.webm` video using your browser. Output is fixed to GD real-time (1x) at 60 FPS; positions are interpolated from dedicated champion trajectory samples. Older GDNN logs are supported using their available snapshots.
+Open the converter from the app toolbar, or go to `/converter`. Pick one of the JSONL logs from `logs/` or upload a log file. The converter finds the highest-fitness run in that training session, shows only its winning agent, and records that run into a `.webm` video using your browser. Playback stays at GD real-time (1x), while video frame rate is adjustable from 12 to 60 FPS. Positions are interpolated from dedicated champion trajectory samples. Older GDNN logs are supported using their available snapshots.
 
 ## Rated-level generator
 

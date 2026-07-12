@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>GDNN Trainer</title>
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="styles.css?v=20260712">
   </head>
   <body>
     <div class="app-shell">
@@ -15,7 +15,7 @@
         </div>
         <div class="status-strip" aria-live="polite">
           <span id="runState">Idle</span>
-          <span id="timerText">0h 0m</span>
+          <span id="timerText">0h 0m 00s</span>
           <span id="logState">No log</span>
         </div>
         <nav class="nav-actions">
@@ -52,7 +52,7 @@
             <div class="field-grid">
               <label>
                 <span>Duration</span>
-                <input id="durationInput" name="duration" value="0h 2m" inputmode="text" autocomplete="off">
+                <input id="durationInput" name="duration" value="0h 2m 0s" inputmode="text" autocomplete="off">
               </label>
               <label>
                 <span>Population</span>
@@ -64,7 +64,7 @@
               </label>
               <label>
                 <span>Log FPS</span>
-                <input id="logFpsInput" name="logFps" type="number" min="5" max="30" step="1" value="20">
+                <input id="logFpsInput" name="logFps" type="number" min="5" max="60" step="1" value="60">
               </label>
             </div>
             <p id="formError" class="form-error" role="alert"></p>
@@ -86,7 +86,7 @@
       </main>
     </div>
 
-    <script src="data/rated-patterns.js"></script>
-    <script src="app.js"></script>
+    <script src="data/rated-patterns.js?v=20260712"></script>
+    <script src="app.js?v=20260712"></script>
   </body>
 </html>
