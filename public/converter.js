@@ -216,10 +216,22 @@
       meta.textContent = formatBytes(log.size);
       button.append(name, meta);
       button.addEventListener("click", async () => {
-        converterMessage.textContent = "Loading log...";
-        const response = await fetch(log.url);
-        const text = await response.text();
-        loadReplay(text, log.name);
+        try {
+          converterMessage.textContent = "Loading log...";
+          const response = await fetch(log.url);
+          if (!response.ok) {
+            throw new Error(`Could not load that log (HTTP ${response.status}).`);
+          }
+          const text = await response.text();
+          loadReplay(text, log.name);
+        } catch (error) {
+          replay = null;
+          recordButton.disabled = true;
+          loadState.textContent = "No log";
+          frameState.textContent = "0 frames";
+          converterMessage.textContent = error.message;
+          drawEmpty();
+        }
       });
       serverLogs.appendChild(button);
     }

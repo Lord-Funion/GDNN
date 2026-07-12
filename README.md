@@ -29,6 +29,8 @@ The local launcher uses Python, but GoDaddy shared cPanel hosting runs this proj
 3. Create `GDNN/logs/` and make it writable by PHP (`chmod 755 logs`; use `775` only if the server requires group write access).
 4. Open `https://lordfunion.dev/GDNN/`. Start a short run, then confirm a `.jsonl` file appears in `GDNN/logs/` and that `/GDNN/converter` lists it.
 
+If cPanel checks out the entire repository directly into `GDNN/`, the root `.htaccess` safely publishes `public/` at `/GDNN/` and blocks repository internals. Uploading only the contents of `public/` remains supported.
+
 For this repository, a typical SSH deployment from the project directory is:
 
 ```powershell
