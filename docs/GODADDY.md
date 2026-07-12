@@ -15,12 +15,13 @@ From the repository root, replace `~/public_html` below if File Manager shows a 
 
 ```powershell
 ssh r5xegw92uu6o@lordfunion.dev "mkdir -p ~/public_html/GDNN/logs ~/public_html/GDNN/level-cache"
-scp -r public/* r5xegw92uu6o@lordfunion.dev:~/public_html/GDNN/
-scp public/.htaccess r5xegw92uu6o@lordfunion.dev:~/public_html/GDNN/.htaccess
-ssh r5xegw92uu6o@lordfunion.dev "chmod 755 ~/public_html/GDNN/logs ~/public_html/GDNN/level-cache"
+git archive --format=tar.gz --output gdnn-public.tar.gz HEAD:public
+scp gdnn-public.tar.gz r5xegw92uu6o@lordfunion.dev:~/public_html/GDNN/
+ssh r5xegw92uu6o@lordfunion.dev "cd ~/public_html/GDNN && tar -xzf gdnn-public.tar.gz && rm gdnn-public.tar.gz && chmod 755 logs level-cache"
+Remove-Item -LiteralPath gdnn-public.tar.gz
 ```
 
-The second command is required because `*` does not include the hidden `.htaccess` file. Do not upload `server.py`, `run.bat`, `.git`, or local test logs.
+The Git archive includes tracked hidden files such as `.htaccess` but excludes ignored files. Do not upload `server.py`, `run.bat`, `.git`, local test logs, or `public/local-assets/`. Geometry Dash texture files copied from Steam are for local use and are not part of the public deployment.
 
 ## Verify
 

@@ -3,6 +3,7 @@
 
   const canvas = document.getElementById("replayCanvas");
   const ctx = canvas.getContext("2d");
+  const gdTextures = window.GDNN_TEXTURES;
   const fileInput = document.getElementById("fileInput");
   const serverLogs = document.getElementById("serverLogs");
   const fpsInput = document.getElementById("fpsInput");
@@ -198,6 +199,7 @@
       targetY: value[9] === "" || value[9] === undefined ? null : Number(value[9]),
       flipX: (Number(value[10]) & 1) !== 0,
       flipY: (Number(value[10]) & 2) !== 0,
+      sourceId: Number(value[11]) || 0,
     };
   }
 
@@ -286,12 +288,15 @@
     const cameraX = frame.cameraX;
     drawBackground(cameraX);
     drawFloor(frame.obstacles, cameraX);
-    drawObstacles(frame.obstacles, cameraX);
+    drawObstacles(frame.obstacles, cameraX, frame.t * 1000);
     drawAgents(frame.agents, frame.focus, cameraX);
     drawOverlay(frame);
   }
 
   function drawBackground(cameraX) {
+    if (gdTextures?.drawBackground(ctx, cameraX, VIEW_W, VIEW_H)) {
+      return;
+    }
     const gradient = ctx.createLinearGradient(0, 0, 0, VIEW_H);
     gradient.addColorStop(0, "#07101a");
     gradient.addColorStop(0.55, "#111721");
@@ -352,6 +357,9 @@
     if (endX <= startX) {
       return;
     }
+    if (gdTextures?.drawGround(ctx, startX, endX, cameraX, FLOOR_Y, VIEW_H)) {
+      return;
+    }
     const x = startX - cameraX;
     const w = endX - startX;
     ctx.fillStyle = "#202b36";
@@ -372,8 +380,11 @@
     ctx.fillRect(x, FLOOR_Y - 4, gap.w, 4);
   }
 
-  function drawObstacles(obstacles, cameraX) {
+  function drawObstacles(obstacles, cameraX, now) {
     for (const item of obstacles) {
+      if (gdTextures?.drawObject(ctx, item, cameraX, now)) {
+        continue;
+      }
       if (item.kind === "spike") {
         drawSpike(item, cameraX);
       } else if (item.kind === "block") {
@@ -649,7 +660,10 @@
     ctx.fillStyle = isFocus ? "#37e6a0" : "#5fc9f3";
     ctx.strokeStyle = isFocus ? "#f3f7fb" : "rgba(255, 255, 255, 0.45)";
     ctx.lineWidth = isFocus ? 2.5 : 1.5;
-    drawModeShape(agent.mode || "cube", 0, 0, size, Boolean(agent.action));
+    const primary = isFocus ? "#37e6a0" : "#5fc9f3";
+    if (!gdTextures?.drawPlayer(ctx, agent.mode || "cube", size, primary, "#f3f7fb")) {
+      drawModeShape(agent.mode || "cube", 0, 0, size, Boolean(agent.action));
+    }
     ctx.restore();
   }
 
@@ -907,6 +921,10 @@
     loadReplay(text, file.name);
   });
 
+  window.addEventListener("gdnn-textures-ready", () => {
+    if (recording) return;
+    if (replay) drawFrame(replay.frames[0]); else drawEmpty();
+  });
   recordButton.addEventListener("click", recordReplay);
   drawEmpty();
   loadServerLogs();

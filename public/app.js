@@ -3,6 +3,7 @@
 
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
+  const gdTextures = window.GDNN_TEXTURES;
   const launchOverlay = document.getElementById("launchOverlay");
   const launchForm = document.getElementById("launchForm");
   const durationInput = document.getElementById("durationInput");
@@ -504,6 +505,7 @@
       const grid = item.kind === "slope" ? 8 : 3;
       const key = [
         item.kind,
+        item.sourceId || 0,
         item.subtype || "",
         Math.round(item.x / grid),
         Math.round(item.y / grid),
@@ -534,6 +536,7 @@
       value,
       Number.isFinite(item.targetY) ? round(item.targetY, 1) : "",
       (item.flipX ? 1 : 0) | (item.flipY ? 2 : 0),
+      Number(item.sourceId) || 0,
     ];
   }
 
@@ -1130,7 +1133,7 @@
         this.fallback.push({
           type: "session_start",
           clientTime: Date.now() / 1000,
-          logVersion: 1,
+          logVersion: 2,
           ...meta,
         });
         return { ok: false, error };
@@ -1717,7 +1720,7 @@
 
     drawBackground(cameraX);
     drawFloor(level, cameraX);
-    drawObstacles(level, cameraX);
+    drawObstacles(level, cameraX, now);
 
     if (trainer) {
       drawAgents(trainer.agents, cameraX, focus);
@@ -1727,6 +1730,9 @@
   }
 
   function drawBackground(cameraX) {
+    if (gdTextures?.drawBackground(ctx, cameraX, VIEW_W, VIEW_H)) {
+      return;
+    }
     const gradient = ctx.createLinearGradient(0, 0, 0, VIEW_H);
     gradient.addColorStop(0, "#07101a");
     gradient.addColorStop(0.55, "#111721");
@@ -1788,6 +1794,9 @@
     if (endX <= startX) {
       return;
     }
+    if (gdTextures?.drawGround(ctx, startX, endX, cameraX, FLOOR_Y, VIEW_H)) {
+      return;
+    }
     const x = startX - cameraX;
     const w = endX - startX;
     ctx.fillStyle = "#202b36";
@@ -1808,12 +1817,15 @@
     ctx.fillRect(x, FLOOR_Y - 4, gap.w, 4);
   }
 
-  function drawObstacles(level, cameraX) {
+  function drawObstacles(level, cameraX, now) {
     const items = level.visualItemsNear
       ? level.visualItemsNear(cameraX - 80, cameraX + VIEW_W + 160)
       : level.itemsNear(cameraX - 80, cameraX + VIEW_W + 160);
     for (const item of items) {
       if (item.kind === "gap") {
+        continue;
+      }
+      if (gdTextures?.drawObject(ctx, item, cameraX, now)) {
         continue;
       }
       if (item.kind === "spike") {
@@ -2141,7 +2153,10 @@
     ctx.fillStyle = isFocus ? "#37e6a0" : "#5fc9f3";
     ctx.strokeStyle = isFocus ? "#f3f7fb" : "rgba(255,255,255,0.45)";
     ctx.lineWidth = isFocus ? 2.5 : 1.5;
-    drawModeShape(agent.mode || "cube", 0, 0, size, Boolean(agent.action || agent.hold));
+    const primary = isFocus ? "#37e6a0" : "#5fc9f3";
+    if (!gdTextures?.drawPlayer(ctx, agent.mode || "cube", size, primary, "#f3f7fb")) {
+      drawModeShape(agent.mode || "cube", 0, 0, size, Boolean(agent.action || agent.hold));
+    }
     ctx.restore();
   }
 
