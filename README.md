@@ -1,6 +1,6 @@
 # GDNN
 
-GDNN is a dependency-free Geometry Dash inspired AI trainer. It can generate an endless course or import the gameplay layout of a public Geometry Dash level by ID, trains randomly initialized neural-network agents with neuroevolution, logs training to JSONL, and includes a browser video converter for those logs.
+GDNN is a dependency-free Geometry Dash inspired AI trainer. It can generate an endless course or import the gameplay layout of a public Geometry Dash level by ID, train deterministic neural-network agents with neuroevolution, log their movement to JSONL, and turn the best run into a browser-recorded video.
 
 ## Run
 
@@ -10,13 +10,21 @@ Double-click `run.bat`, or run:
 python server.py
 ```
 
-The app opens at `http://127.0.0.1:8765/` or the next available port. Enter a duration such as `30s`, `2m 30s`, or `0h 2m 30s`, choose a training-log rate from 5 to 60 FPS, and start training. Logs are written to `logs/`.
+The app opens at `http://127.0.0.1:8765/` or the next available port. Enter a duration such as `30s`, `2m 30s`, or `0h 2m 30s`. Simulation speed is adjustable from 1 to 60 steps per display frame, and movement logging is adjustable from 5 to 60 FPS. Logs are written to `logs/`.
 
-Choose **Level ID** under **Course** and enter a public Geometry Dash level ID to train on its layout. For example, `6508283` imports ReTraY. The first request is fetched from public level data and cached in `level-cache/`; later local runs can use the cached copy. Imported courses preserve object positions, elevated platforms, spikes, jump pads, jump orbs, and speed portals. GDNN intentionally omits decoration, music, lighting, triggers, and unsupported game modes, and uses its cube physics for training.
+Choose **Level ID** under **Course** and enter a public Geometry Dash level ID to train on its layout. For example, `6508283` imports ReTraY. The first request is fetched from public level data and cached in `level-cache/`; later local runs can use the cached copy.
+
+Imported courses preserve true solids, slopes, spikes, saws, damage blocks, pads, orbs, speed changes, gravity, size, dual, teleport, all eight mode portals, D/J/S/H/F letter blocks, and force zones. Cube, ship, ball, UFO, wave, robot, spider, and swing each use separate controls and physics. Objects marked **No Touch**, fake hazards, decorative block pieces, music, color effects, and visual triggers are omitted from collision. See [`docs/MAP_DATA.md`](docs/MAP_DATA.md) for the exact supported subset and limitations.
+
+## Neural-network training
+
+Every agent uses a `32 -> 24 -> 2` feed-forward neural network. Its actions are deterministic: randomness creates the first population and mutates children between generations, but it is never injected into a live agent's movement. Fitness rewards progress, survival, and passed gameplay objects. The best agents survive, breed through crossover, and receive adaptive mutations; a small number of fresh networks maintain diversity.
+
+The best network is stored in browser local storage separately for endless mode and each imported level. Future sessions seed most of their population from that champion, so training continues to build on earlier runs instead of starting from zero. The complete design is in [`docs/TRAINING.md`](docs/TRAINING.md).
 
 ## Video Converter
 
-Open the converter from the app toolbar, or go to `/converter`. Pick one of the JSONL logs from `logs/` or upload a log file. The converter finds the highest-fitness run in that training session, shows only its winning agent, and records that run into a `.webm` video using your browser. Playback stays at GD real-time (1x), while video frame rate is adjustable from 12 to 60 FPS. Positions are interpolated from dedicated champion trajectory samples. Older GDNN logs are supported using their available snapshots.
+Open the converter from the app toolbar, or go to `/converter`. Pick one of the JSONL logs from `logs/` or upload a log file. The converter finds the highest-fitness run in that training session, shows only its winning agent, and records that run into a `.webm` video using your browser. Playback stays at GD real-time (1x), while video frame rate is adjustable from 12 to 60 FPS. Positions are interpolated from dedicated champion trajectory samples. Mode, gravity, size, dual state, rotation, portals, slopes, and hazards are replayed. Older GDNN logs are supported using their available snapshots.
 
 ## Rated-level generator
 
@@ -53,8 +61,10 @@ Check the document root in the GoDaddy File Manager before running those command
 - `public/index.html`: trainer UI.
 - `public/app.js`: game, neural network, AI training, and logger client.
 - `public/gd-level.js`: Geometry Dash level decoder and layout converter.
+- `public/data/gameplay-objects.js`: generated collision-safe object catalog.
 - `public/converter.html`: log-to-video page.
 - `public/converter.js`: replay parser and WebM recorder.
 - `public/api.php`: PHP logger used by GoDaddy/cPanel hosting.
 - `public/.htaccess`: Apache routes for the hosted PHP API.
+- `tools/build_gameplay_objects.py`: reproducible gameplay-object catalog builder.
 - `logs/`: generated training logs.

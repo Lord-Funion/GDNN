@@ -17,7 +17,7 @@
   const VIEW_H = 720;
   const FLOOR_Y = 590;
   const PLAYER = 34;
-  const CODE_KIND = { 1: "spike", 2: "block", 3: "gap", 4: "pad", 5: "orb", 6: "speed" };
+  const CODE_KIND = { 1: "spike", 2: "block", 3: "gap", 4: "pad", 5: "orb", 6: "speed", 7: "portal", 8: "slope", 9: "saw", 10: "hazard", 11: "modifier" };
 
   let replay = null;
   let recording = false;
@@ -168,6 +168,14 @@
       vy: Number(value[3]) || 0,
       action: Number(value[4]) || 0,
       grounded: Boolean(value[5]),
+      mode: typeof value[6] === "string" ? value[6] : "cube",
+      gravity: Number(value[7]) || 1,
+      mini: Boolean(value[8]),
+      rotation: Number(value[9]) || 0,
+      dualY: value[10] === "" || value[10] === undefined ? null : Number(value[10]),
+      dualVy: value[11] === "" || value[11] === undefined ? 0 : Number(value[11]),
+      dualGravity: Number(value[12]) || 0,
+      size: Number(value[13]) || PLAYER,
     };
   }
 
@@ -185,6 +193,11 @@
       challenge: Number(value[4]) || 0,
       y: Number.isFinite(encodedY) ? encodedY : FLOOR_Y - height,
       rotation: Number(value[6]) || 0,
+      subtype: typeof value[7] === "string" ? value[7] : "",
+      value: value[8] ?? "",
+      targetY: value[9] === "" || value[9] === undefined ? null : Number(value[9]),
+      flipX: (Number(value[10]) & 1) !== 0,
+      flipY: (Number(value[10]) & 2) !== 0,
     };
   }
 
@@ -365,12 +378,20 @@
         drawSpike(item, cameraX);
       } else if (item.kind === "block") {
         drawBlock(item, cameraX);
+      } else if (item.kind === "slope") {
+        drawSlope(item, cameraX);
+      } else if (item.kind === "saw") {
+        drawSaw(item, cameraX);
+      } else if (item.kind === "hazard") {
+        drawDamageBlock(item, cameraX);
+      } else if (item.kind === "modifier") {
+        drawModifier(item, cameraX);
       } else if (item.kind === "pad") {
         drawPad(item, cameraX);
       } else if (item.kind === "orb") {
         drawOrb(item, cameraX);
-      } else if (item.kind === "speed") {
-        drawSpeedPortal(item, cameraX);
+      } else if (item.kind === "speed" || item.kind === "portal") {
+        drawPortal(item, cameraX);
       }
     }
   }
@@ -394,6 +415,7 @@
     ctx.save();
     ctx.translate(x + item.w / 2, y + item.h / 2);
     ctx.rotate((item.rotation || 0) * Math.PI / 180);
+    ctx.scale(item.flipX ? -1 : 1, item.flipY ? -1 : 1);
     ctx.fillStyle = challengeColor(item);
     ctx.strokeStyle = "rgba(0, 0, 0, 0.34)";
     ctx.lineWidth = 2;
@@ -410,74 +432,296 @@
   function drawBlock(item, cameraX) {
     const x = item.x - cameraX;
     const y = item.y ?? FLOOR_Y - item.h;
+    ctx.save();
+    ctx.translate(x + item.w / 2, y + item.h / 2);
+    ctx.rotate((item.rotation || 0) * Math.PI / 180);
     ctx.fillStyle = challengeColor(item);
-    ctx.fillRect(x, y, item.w, item.h);
-    ctx.fillStyle = "rgba(5, 8, 12, 0.25)";
-    ctx.fillRect(x + 5, y + 5, Math.max(0, item.w - 10), Math.max(0, item.h - 10));
+    ctx.fillRect(-item.w / 2, -item.h / 2, item.w, item.h);
+    ctx.fillStyle = "rgba(5, 8, 12, 0.42)";
+    ctx.fillRect(-item.w / 2 + 4, -item.h / 2 + 4, Math.max(0, item.w - 8), Math.max(0, item.h - 8));
+    ctx.strokeStyle = "rgba(255,255,255,0.24)";
+    ctx.lineWidth = 1.5;
+    for (let stripe = -item.w / 2 + 10; stripe < item.w / 2; stripe += 16) {
+      ctx.beginPath();
+      ctx.moveTo(stripe, -item.h / 2 + 5);
+      ctx.lineTo(stripe - 8, item.h / 2 - 5);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawDamageBlock(item, cameraX) {
+    const x = item.x - cameraX;
+    const y = item.y ?? FLOOR_Y - item.h;
+    ctx.save();
+    ctx.translate(x + item.w / 2, y + item.h / 2);
+    ctx.rotate((item.rotation || 0) * Math.PI / 180);
+    ctx.fillStyle = "#ff5c7a";
+    ctx.fillRect(-item.w / 2, -item.h / 2, item.w, item.h);
+    ctx.strokeStyle = "#fff1f4";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-item.w * 0.28, -item.h * 0.28);
+    ctx.lineTo(item.w * 0.28, item.h * 0.28);
+    ctx.moveTo(item.w * 0.28, -item.h * 0.28);
+    ctx.lineTo(-item.w * 0.28, item.h * 0.28);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawModifier(item, cameraX) {
+    const x = item.x - cameraX;
+    const y = item.y ?? FLOOR_Y - item.h;
+    const letter = {
+      "wave-safe": "D",
+      "jump-lock": "J",
+      "dash-stop": "S",
+      "head-safe": "H",
+      "gravity-flip": "F",
+      force: "^",
+      "force-circle": "O",
+    }[item.subtype] || "?";
+    ctx.save();
+    ctx.translate(x + item.w / 2, y + item.h / 2);
+    ctx.rotate((item.rotation || 0) * Math.PI / 180);
+    ctx.fillStyle = "rgba(95, 201, 243, 0.14)";
+    ctx.strokeStyle = "rgba(223, 247, 255, 0.78)";
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(-item.w / 2, -item.h / 2, item.w, item.h);
+    ctx.strokeRect(-item.w / 2, -item.h / 2, item.w, item.h);
+    ctx.fillStyle = "#dff7ff";
+    ctx.font = `700 ${Math.max(12, Math.min(item.w, item.h) * 0.55)}px system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(letter, 0, 1);
+    ctx.restore();
+  }
+
+  function drawSlope(item, cameraX) {
+    const x = item.x - cameraX;
+    ctx.save();
+    ctx.translate(x + item.w / 2, item.y + item.h / 2);
+    ctx.rotate((item.rotation || 0) * Math.PI / 180);
+    ctx.scale(item.flipX ? -1 : 1, item.flipY ? -1 : 1);
+    ctx.fillStyle = "#5fc9f3";
+    ctx.strokeStyle = "#dff7ff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-item.w / 2, item.h / 2);
+    ctx.lineTo(item.w / 2, item.h / 2);
+    ctx.lineTo(item.w / 2, -item.h / 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawSaw(item, cameraX) {
+    const cx = item.x - cameraX + item.w / 2;
+    const cy = item.y + item.h / 2;
+    const outer = Math.min(item.w, item.h) / 2;
+    const inner = outer * 0.72;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((item.rotation || 0) * Math.PI / 180);
+    ctx.fillStyle = "#ff5c7a";
+    ctx.strokeStyle = "#ffd9e0";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let tooth = 0; tooth < 24; tooth += 1) {
+      const angle = tooth * Math.PI / 12;
+      const radius = tooth % 2 === 0 ? outer : inner;
+      const px = Math.cos(angle) * radius;
+      const py = Math.sin(angle) * radius;
+      if (tooth === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#111923";
+    ctx.beginPath();
+    ctx.arc(0, 0, outer * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawPad(item, cameraX) {
     const x = item.x - cameraX;
-    ctx.fillStyle = "#f6c85f";
+    const color = gameplayColor(item.subtype);
+    ctx.save();
+    ctx.translate(x + item.w / 2, item.y + item.h / 2);
+    ctx.rotate((item.rotation || 0) * Math.PI / 180);
+    ctx.fillStyle = color;
+    ctx.strokeStyle = "rgba(255,255,255,0.78)";
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(x, item.y + item.h);
-    ctx.lineTo(x + 5, item.y);
-    ctx.lineTo(x + item.w - 5, item.y);
-    ctx.lineTo(x + item.w, item.y + item.h);
+    ctx.moveTo(-item.w / 2, item.h / 2);
+    ctx.lineTo(-item.w / 2 + 5, -item.h / 2);
+    ctx.lineTo(item.w / 2 - 5, -item.h / 2);
+    ctx.lineTo(item.w / 2, item.h / 2);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   function drawOrb(item, cameraX) {
     const x = item.x - cameraX + item.w / 2;
     const y = item.y + item.h / 2;
     ctx.save();
-    ctx.strokeStyle = "#f6c85f";
-    ctx.lineWidth = 5;
+    const color = gameplayColor(item.subtype);
+    ctx.strokeStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 9;
+    ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.arc(x, y, item.w * 0.42, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = "rgba(246, 200, 95, 0.28)";
+    ctx.fillStyle = "rgba(255,255,255,0.16)";
     ctx.fill();
+    ctx.shadowBlur = 0;
     ctx.restore();
   }
 
-  function drawSpeedPortal(item, cameraX) {
-    const x = item.x - cameraX;
+  function drawPortal(item, cameraX) {
+    const cx = item.x - cameraX + item.w / 2;
+    const cy = item.y + item.h / 2;
+    const color = portalColor(item);
     ctx.save();
-    ctx.strokeStyle = "#5fc9f3";
+    ctx.translate(cx, cy);
+    ctx.rotate((item.rotation || 0) * Math.PI / 180);
+    ctx.strokeStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 10;
     ctx.lineWidth = 4;
-    ctx.setLineDash([8, 6]);
-    ctx.strokeRect(x, item.y, item.w, item.h);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, Math.max(10, item.w * 0.46), item.h * 0.46, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, Math.max(5, item.w * 0.25), item.h * 0.34, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    if (item.subtype === "mode") {
+      ctx.fillStyle = color;
+      drawModeShape(item.value, 0, 0, 16, false);
+    }
     ctx.restore();
+  }
+
+  function gameplayColor(subtype) {
+    return { yellow: "#f6c85f", pink: "#ff6fcf", red: "#ff5c7a", blue: "#5fc9f3", green: "#35e39b", black: "#8793a1", dash: "#35e39b", "gravity-dash": "#ff6fcf", spider: "#b68cff", teleport: "#76e6ff" }[subtype] || "#f6c85f";
+  }
+
+  function portalColor(item) {
+    if (item.subtype === "mode") return { cube: "#7bed9f", ship: "#ff8f5f", ball: "#ff6fcf", ufo: "#f6c85f", wave: "#5fc9f3", robot: "#ff647d", spider: "#b68cff", swing: "#76e6ff" }[item.value] || "#e9eef4";
+    if (item.subtype === "speed") return Number(item.value) > 9 ? "#ff5c7a" : Number(item.value) < 5 ? "#f6c85f" : "#5fc9f3";
+    if (item.subtype === "gravity") return item.value === "normal" ? "#5fc9f3" : "#f6c85f";
+    if (item.subtype === "size") return item.value === "mini" ? "#ff6fcf" : "#35e39b";
+    if (item.subtype?.startsWith("teleport")) return item.subtype.endsWith("blue") ? "#5fc9f3" : "#ff9e52";
+    return "#b68cff";
   }
 
   function drawAgents(agents, focus, cameraX) {
     for (const agent of agents) {
       const isFocus = focus && agent.id === focus.id;
       drawAgent(agent.x - cameraX, agent.y, agent, isFocus);
+      if (agent.dualY !== null) {
+        drawAgent(agent.x - cameraX, agent.dualY, {
+          ...agent,
+          y: agent.dualY,
+          vy: agent.dualVy,
+          gravity: agent.dualGravity,
+        }, isFocus, true);
+      }
     }
   }
 
-  function drawAgent(screenX, screenY, agent, isFocus) {
+  function drawAgent(screenX, screenY, agent, isFocus, secondary = false) {
     if (screenX < -60 || screenX > VIEW_W + 60) {
       return;
     }
+    const size = agent.size || PLAYER;
     ctx.save();
-    ctx.translate(screenX + PLAYER / 2, screenY + PLAYER / 2);
-    const rotation = agent.grounded ? 0 : (agent.x / 31) % (Math.PI * 2);
-    ctx.rotate(rotation);
-    ctx.globalAlpha = isFocus ? 1 : 0.35;
+    ctx.translate(screenX + size / 2, screenY + size / 2);
+    ctx.rotate((agent.rotation || 0) * Math.PI / 180);
+    ctx.globalAlpha = isFocus ? (secondary ? 0.78 : 1) : 0.35;
     ctx.fillStyle = isFocus ? "#37e6a0" : "#5fc9f3";
-    ctx.fillRect(-PLAYER / 2, -PLAYER / 2, PLAYER, PLAYER);
     ctx.strokeStyle = isFocus ? "#f3f7fb" : "rgba(255, 255, 255, 0.45)";
-    ctx.lineWidth = isFocus ? 3 : 1.5;
-    ctx.strokeRect(-PLAYER / 2, -PLAYER / 2, PLAYER, PLAYER);
-    if (agent.action) {
-      ctx.fillStyle = "#f6c85f";
-      ctx.fillRect(-5, -5, 10, 10);
-    }
+    ctx.lineWidth = isFocus ? 2.5 : 1.5;
+    drawModeShape(agent.mode || "cube", 0, 0, size, Boolean(agent.action));
     ctx.restore();
+  }
+
+  function drawModeShape(mode, x, y, size, active) {
+    const half = size / 2;
+    if (mode === "ship") {
+      ctx.beginPath();
+      ctx.moveTo(x + half, y);
+      ctx.lineTo(x - half, y + half * 0.68);
+      ctx.lineTo(x - half * 0.7, y - half * 0.68);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      return;
+    }
+    if (mode === "ball" || mode === "swing") {
+      ctx.beginPath();
+      ctx.arc(x, y, half * 0.88, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#101923";
+      ctx.beginPath();
+      ctx.arc(x, y, half * 0.38, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+    if (mode === "ufo") {
+      ctx.beginPath();
+      ctx.ellipse(x, y + half * 0.18, half, half * 0.48, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y - half * 0.16, half * 0.48, Math.PI, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+    if (mode === "wave") {
+      ctx.beginPath();
+      ctx.moveTo(x + half, y);
+      ctx.lineTo(x - half, y - half * 0.58);
+      ctx.lineTo(x - half * 0.42, y);
+      ctx.lineTo(x - half, y + half * 0.58);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      return;
+    }
+    if (mode === "robot") {
+      ctx.fillRect(x - half * 0.75, y - half, half * 1.5, half * 1.45);
+      ctx.strokeRect(x - half * 0.75, y - half, half * 1.5, half * 1.45);
+      ctx.fillRect(x - half, y + half * 0.45, half * 0.7, half * 0.38);
+      ctx.fillRect(x + half * 0.3, y + half * 0.45, half * 0.7, half * 0.38);
+      return;
+    }
+    if (mode === "spider") {
+      ctx.beginPath();
+      ctx.moveTo(x, y - half);
+      ctx.lineTo(x + half * 0.78, y - half * 0.3);
+      ctx.lineTo(x + half * 0.64, y + half * 0.62);
+      ctx.lineTo(x, y + half);
+      ctx.lineTo(x - half * 0.64, y + half * 0.62);
+      ctx.lineTo(x - half * 0.78, y - half * 0.3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      return;
+    }
+    ctx.fillRect(x - half, y - half, size, size);
+    ctx.strokeRect(x - half, y - half, size, size);
+    ctx.fillStyle = "#101923";
+    ctx.fillRect(x - half * 0.48, y - half * 0.38, half * 0.25, half * 0.25);
+    ctx.fillRect(x + half * 0.23, y - half * 0.38, half * 0.25, half * 0.25);
   }
 
   function drawOverlay(frame) {
@@ -515,6 +759,14 @@
       vy: lerp(left.vy, right.vy, amount),
       action: amount < 0.5 ? left.action : right.action,
       grounded: amount < 0.5 ? left.grounded : right.grounded,
+      mode: amount < 0.5 ? left.mode : right.mode,
+      gravity: amount < 0.5 ? left.gravity : right.gravity,
+      mini: amount < 0.5 ? left.mini : right.mini,
+      rotation: lerp(left.rotation || 0, right.rotation || 0, amount),
+      dualY: left.dualY === null || right.dualY === null ? left.dualY : lerp(left.dualY, right.dualY, amount),
+      dualVy: lerp(left.dualVy || 0, right.dualVy || 0, amount),
+      dualGravity: amount < 0.5 ? left.dualGravity : right.dualGravity,
+      size: amount < 0.5 ? left.size : right.size,
     };
   }
 
