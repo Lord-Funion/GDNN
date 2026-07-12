@@ -1,0 +1,14 @@
+Options -Indexes
+RewriteEngine On
+
+# Keep repository internals private when the full repository is the web root.
+RewriteRule (^|/)\. - [F,L]
+RewriteRule ^(?:docs|tools)(?:/|$) - [F,L,NC]
+RewriteRule ^(?:README\.md|server\.py|run\.bat)$ - [F,L,NC]
+
+# Publish public/ without exposing it in the browser URL.
+RewriteRule ^$ public/index.html [L]
+RewriteRule ^public(?:/|$) - [L]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(.+)$ public/$1 [L]

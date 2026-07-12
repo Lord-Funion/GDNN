@@ -8,6 +8,8 @@ header('Cache-Control: no-store');
 
 $root = is_file(dirname(__DIR__) . DIRECTORY_SEPARATOR . 'server.py') ? dirname(__DIR__) : __DIR__;
 $logs = $root . DIRECTORY_SEPARATOR . 'logs';
+$requestPath = (string)(parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?? '');
+$logUrlPrefix = str_contains($requestPath, '/public/') ? '../logs/' : 'logs/';
 if (!is_dir($logs) && !mkdir($logs, 0755, true) && !is_dir($logs)) {
     respond(['ok' => false, 'error' => 'Could not create logs directory'], 500);
 }
@@ -18,7 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && $action === 'logs') {
     foreach (glob($logs . DIRECTORY_SEPARATOR . '*.jsonl') ?: [] as $path) {
         $items[] = [
             'name' => basename($path),
-            'url' => 'logs/' . rawurlencode(basename($path)),
+            'url' => $logUrlPrefix . rawurlencode(basename($path)),
             'size' => filesize($path),
             'modified' => filemtime($path),
         ];
@@ -53,7 +55,7 @@ if ($action === 'start') {
     if (file_put_contents($logs . DIRECTORY_SEPARATOR . $name, line($header), LOCK_EX) === false) {
         respond(['ok' => false, 'error' => 'Could not start log'], 500);
     }
-    respond(['ok' => true, 'sessionId' => $sessionId, 'logFile' => $name, 'logFileName' => $name, 'url' => 'logs/' . rawurlencode($name)]);
+    respond(['ok' => true, 'sessionId' => $sessionId, 'logFile' => $name, 'logFileName' => $name, 'url' => $logUrlPrefix . rawurlencode($name)]);
 }
 
 $sessionId = preg_replace('/[^a-f0-9]/', '', (string)($payload['sessionId'] ?? ''));
