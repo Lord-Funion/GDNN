@@ -23,6 +23,28 @@ Remove-Item -LiteralPath gdnn-public.tar.gz
 
 The Git archive includes tracked hidden files such as `.htaccess` but excludes ignored files. Do not upload `server.py`, `run.bat`, `.git`, local test logs, or `public/local-assets/`. Geometry Dash texture files copied from Steam are for local use and are not part of the public deployment.
 
+## Optional hosted GD assets
+
+GDNN also supports a deliberately hosted `local-assets/gd/` folder. The loader checks that path automatically on both the trainer and converter. If you have permission to publish the texture files, prepare and package them with:
+
+```powershell
+python tools/install_gd_textures.py
+python tools/package_public_site.py --include-gd-assets
+ssh r5xegw92uu6o@lordfunion.dev "mkdir -p ~/public_html/GDNN"
+scp dist/gdnn-public-with-gd-assets.tar.gz r5xegw92uu6o@lordfunion.dev:~/public_html/GDNN/
+ssh r5xegw92uu6o@lordfunion.dev "cd ~/public_html/GDNN && tar -xzf gdnn-public-with-gd-assets.tar.gz && rm gdnn-public-with-gd-assets.tar.gz"
+```
+
+To upload only the already prepared folder without repackaging the rest of the site:
+
+```powershell
+ssh r5xegw92uu6o@lordfunion.dev "mkdir -p ~/public_html/GDNN/local-assets"
+scp -r public/local-assets/gd r5xegw92uu6o@lordfunion.dev:~/public_html/GDNN/local-assets/
+ssh r5xegw92uu6o@lordfunion.dev "chmod -R a+rX ~/public_html/GDNN/local-assets/gd"
+```
+
+Confirm `https://lordfunion.dev/GDNN/local-assets/gd/manifest.json` returns JSON, then reload the trainer. The atlas PNGs will be reachable by anyone who knows or discovers their URLs because this is a public website.
+
 ## Verify
 
 1. Open `https://lordfunion.dev/GDNN/` and start a short training run.
@@ -31,6 +53,7 @@ The Git archive includes tracked hidden files such as `.htaccess` but excludes i
 4. Load it and check that the message identifies one best generation and agent.
 5. Record a short WebM and confirm the download is non-empty.
 6. Select **Level ID**, enter `6508283`, and confirm the imported ReTraY course has elevated platforms and spikes.
+7. When hosted textures are enabled, confirm the game uses textured blocks and the default cube instead of the canvas fallback.
 
 ## Troubleshooting
 

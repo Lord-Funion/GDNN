@@ -40,6 +40,8 @@ Successful setup reports the discovered resources path, atlas frame count, objec
 
 ## Repository and hosting boundary
 
-`public/local-assets/` is excluded by `.gitignore`. Do not force-add it, attach it to a release, or upload it to a public website unless you independently have permission to redistribute those files. The GoDaddy instructions use `git archive` so ignored Steam assets cannot be included accidentally.
+`public/local-assets/` is excluded by `.gitignore`. Do not force-add it or attach it to a release. The normal GoDaddy instructions use `git archive` so ignored Steam assets cannot be included accidentally.
 
-The public site therefore keeps using the clean-room canvas art by default, while an owned local installation gets the Geometry Dash textures automatically.
+When you intentionally want to host a prepared texture folder and have permission to publish it, `python tools/package_public_site.py --include-gd-assets` creates a deployment archive containing the tracked site and only the PNGs referenced by the validated manifest. You can also upload `public/local-assets/gd/` directly to the website's `local-assets/` directory. See [`GODADDY.md`](GODADDY.md) for both workflows.
+
+Without that explicit option, the public site keeps using the clean-room canvas art while an owned local installation gets the Geometry Dash textures automatically.
