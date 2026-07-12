@@ -7,6 +7,7 @@ RewriteRule ^(?:docs|tools|level-cache)(?:/|$) - [F,L,NC]
 RewriteRule ^(?:README\.md|server\.py|run\.bat)$ - [F,L,NC]
 
 # Publish public/ without exposing it in the browser URL.
+RewriteRule ^favicon\.ico$ public/favicon.svg [L]
 RewriteRule ^$ public/index.html [L]
 RewriteRule ^public(?:/|$) - [L]
 RewriteCond %{REQUEST_FILENAME} !-f

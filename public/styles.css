@@ -198,6 +198,18 @@ a {
   gap: 7px;
 }
 
+.launch-panel .field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.field-label-row output {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
 .course-picker {
   grid-column: 1 / -1;
   display: grid;
@@ -399,8 +411,13 @@ button:disabled {
   display: grid;
   align-content: start;
   gap: 16px;
+  min-width: 0;
   padding: 16px;
   overflow: auto;
+}
+
+.converter-panel > * {
+  min-width: 0;
 }
 
 .converter-panel label {
@@ -454,7 +471,7 @@ button:disabled {
 
 .log-list button {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   width: 100%;
   min-height: 40px;
@@ -465,6 +482,13 @@ button:disabled {
   color: var(--text);
   cursor: pointer;
   text-align: left;
+}
+
+.log-list button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .log-list small {

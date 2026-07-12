@@ -89,6 +89,9 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/converter", "/converter.html"):
             return self.send_file(PUBLIC / "converter.html")
 
+        if path == "/favicon.ico":
+            return self.send_file(PUBLIC / "favicon.svg")
+
         if path.startswith("/logs/"):
             requested = LOGS / path.removeprefix("/logs/")
             return self.send_file(requested, allowed_root=LOGS)
