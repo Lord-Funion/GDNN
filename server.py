@@ -10,7 +10,9 @@ import webbrowser
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
+
+from level_import import LevelImportError, get_level
 
 
 ROOT = Path(__file__).resolve().parent
@@ -60,6 +62,26 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/logs":
             return self.send_logs_index()
+
+        if path == "/api/level":
+            values = parse_qs(parsed.query).get("id") or []
+            try:
+                level_id = int(values[0]) if values else 0
+            except ValueError:
+                return self.send_json(
+                    {"ok": False, "error": "Enter a valid Geometry Dash level ID."},
+                    status=400,
+                )
+            if level_id <= 0 or level_id > 999_999_999:
+                return self.send_json(
+                    {"ok": False, "error": "Enter a valid Geometry Dash level ID."},
+                    status=400,
+                )
+            try:
+                level = get_level(level_id)
+            except LevelImportError as exc:
+                return self.send_json({"ok": False, "error": str(exc)}, status=404)
+            return self.send_json({"ok": True, "level": level})
 
         if path in ("/", "/index.html"):
             return self.send_file(PUBLIC / "index.html")

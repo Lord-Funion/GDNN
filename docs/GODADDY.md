@@ -1,6 +1,6 @@
 # Deploying GDNN to GoDaddy Web Hosting Deluxe
 
-GDNN supports GoDaddy's shared Linux/cPanel hosting through `public/api.php`. The browser runs the game and neural network; PHP only creates, appends, lists, and closes JSONL training logs. `server.py` remains the local development launcher and is not uploaded.
+GDNN supports GoDaddy's shared Linux/cPanel hosting through `public/api.php`. The browser runs the game and neural network; PHP manages JSONL training logs and retrieves public level data for Level ID mode. `server.py` remains the local development launcher and is not uploaded.
 
 ## Hosting setup
 
@@ -14,10 +14,10 @@ GDNN supports GoDaddy's shared Linux/cPanel hosting through `public/api.php`. Th
 From the repository root, replace `~/public_html` below if File Manager shows a different document root:
 
 ```powershell
-ssh r5xegw92uu6o@lordfunion.dev "mkdir -p ~/public_html/GDNN/logs"
+ssh r5xegw92uu6o@lordfunion.dev "mkdir -p ~/public_html/GDNN/logs ~/public_html/GDNN/level-cache"
 scp -r public/* r5xegw92uu6o@lordfunion.dev:~/public_html/GDNN/
 scp public/.htaccess r5xegw92uu6o@lordfunion.dev:~/public_html/GDNN/.htaccess
-ssh r5xegw92uu6o@lordfunion.dev "chmod 755 ~/public_html/GDNN/logs"
+ssh r5xegw92uu6o@lordfunion.dev "chmod 755 ~/public_html/GDNN/logs ~/public_html/GDNN/level-cache"
 ```
 
 The second command is required because `*` does not include the hidden `.htaccess` file. Do not upload `server.py`, `run.bat`, `.git`, or local test logs.
@@ -29,6 +29,7 @@ The second command is required because `*` does not include the hidden `.htacces
 3. Open `https://lordfunion.dev/GDNN/converter` and confirm the new log appears.
 4. Load it and check that the message identifies one best generation and agent.
 5. Record a short WebM and confirm the download is non-empty.
+6. Select **Level ID**, enter `6508283`, and confirm the imported ReTraY course has elevated platforms and spikes.
 
 ## Troubleshooting
 
@@ -36,6 +37,7 @@ The second command is required because `*` does not include the hidden `.htacces
 - **API requests return 500:** set PHP to 8.2 or newer and inspect cPanel's PHP error log.
 - **Training falls back to a browser download:** PHP cannot write `logs/`. Try `chmod 775 logs`; do not use `777` unless GoDaddy support specifically requires it.
 - **No saved logs appear:** confirm the files are in the same document root as `api.php` and that `logs/` is readable by PHP.
+- **Level import fails:** confirm outbound HTTPS is enabled for PHP and `level-cache/` is writable. Upstream Geometry Dash or dataset services can also be temporarily unavailable.
 - **The old site disappeared:** restore the backup and deploy GDNN to a subdirectory or subdomain instead of the existing document root.
 
 ## SSH key safety

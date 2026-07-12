@@ -1,6 +1,6 @@
 # GDNN
 
-GDNN is a dependency-free Geometry Dash inspired AI trainer. It runs as a local Python web app, renders an endless side-scrolling obstacle course built from rated-level pattern data, trains randomly initialized neural-network agents with neuroevolution, logs training to JSONL, and includes a browser video converter for those logs.
+GDNN is a dependency-free Geometry Dash inspired AI trainer. It can generate an endless course or import the gameplay layout of a public Geometry Dash level by ID, trains randomly initialized neural-network agents with neuroevolution, logs training to JSONL, and includes a browser video converter for those logs.
 
 ## Run
 
@@ -12,6 +12,8 @@ python server.py
 
 The app opens at `http://127.0.0.1:8765/` or the next available port. Enter a duration such as `30s`, `2m 30s`, or `0h 2m 30s`, choose a training-log rate from 5 to 60 FPS, and start training. Logs are written to `logs/`.
 
+Choose **Level ID** under **Course** and enter a public Geometry Dash level ID to train on its layout. For example, `6508283` imports ReTraY. The first request is fetched from public level data and cached in `level-cache/`; later local runs can use the cached copy. Imported courses preserve object positions, elevated platforms, spikes, jump pads, jump orbs, and speed portals. GDNN intentionally omits decoration, music, lighting, triggers, and unsupported game modes, and uses its cube physics for training.
+
 ## Video Converter
 
 Open the converter from the app toolbar, or go to `/converter`. Pick one of the JSONL logs from `logs/` or upload a log file. The converter finds the highest-fitness run in that training session, shows only its winning agent, and records that run into a `.webm` video using your browser. Playback stays at GD real-time (1x), while video frame rate is adjustable from 12 to 60 FPS. Positions are interpolated from dedicated champion trajectory samples. Older GDNN logs are supported using their available snapshots.
@@ -19,6 +21,8 @@ Open the converter from the app toolbar, or go to `/converter`. Pick one of the 
 ## Rated-level generator
 
 The endless generator recombines spike motifs and pacing extracted from ReTraY and Sonar, the two most-liked complete rated records in the public dataset preview. Source metadata and the reproducible builder are documented in [`docs/MAP_DATA.md`](docs/MAP_DATA.md).
+
+Level ID mode is separate from the endless generator. It downloads and decodes the selected level's actual object layout instead of recombining motifs. See [`docs/MAP_DATA.md`](docs/MAP_DATA.md) for data sources and supported objects.
 
 ## GoDaddy Web Hosting Deluxe
 
@@ -34,19 +38,21 @@ If cPanel checks out the entire repository directly into `GDNN/`, the root `.hta
 For this repository, a typical SSH deployment from the project directory is:
 
 ```powershell
-ssh user@host "mkdir -p ~/public_html/GDNN/logs"
-scp -r public/* user@hos:~/public_html/GDNN/
-scp public/.htaccess user@hos:~/public_html/GDNN/.htaccess
-ssh user@hos "chmod 755 ~/public_html/GDNN/logs"
+ssh user@host "mkdir -p ~/public_html/GDNN/logs ~/public_html/GDNN/level-cache"
+scp -r public/* user@host:~/public_html/GDNN/
+scp public/.htaccess user@host:~/public_html/GDNN/.htaccess
+ssh user@host "chmod 755 ~/public_html/GDNN/logs ~/public_html/GDNN/level-cache"
 ```
 
 Check the document root in the GoDaddy File Manager before running those commands. Add-on domains can use a directory other than `~/public_html`. Existing files should be backed up before replacing the root site.
 
 ## Files
 
-- `server.py`: local server and disk logger.
+- `server.py`: local server, level importer endpoint, and disk logger.
+- `level_import.py`: remote level lookup and local cache.
 - `public/index.html`: trainer UI.
 - `public/app.js`: game, neural network, AI training, and logger client.
+- `public/gd-level.js`: Geometry Dash level decoder and layout converter.
 - `public/converter.html`: log-to-video page.
 - `public/converter.js`: replay parser and WebM recorder.
 - `public/api.php`: PHP logger used by GoDaddy/cPanel hosting.
