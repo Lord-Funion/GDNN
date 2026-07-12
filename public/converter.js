@@ -504,7 +504,7 @@
       lastObjectUrl = "";
     }
 
-    const fps = 60;
+    const fps = clamp(Number(fpsInput.value) || 60, 12, 60);
     const playback = 1;
     const frames = replay.frames;
     const firstT = frames[0].t;
