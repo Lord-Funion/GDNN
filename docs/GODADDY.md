@@ -6,7 +6,7 @@ GDNN supports GoDaddy's shared Linux/cPanel hosting through `public/api.php`. Th
 
 1. Open the GoDaddy product dashboard, manage the Web Hosting account, and enable SSH in **Settings**.
 2. Set the account to PHP 8.2 or newer.
-3. In File Manager, identify the document root for `lordfunion.dev`. The primary domain normally uses `public_html`, while an add-on domain may use a subdirectory.
+3. In File Manager, identify the document root for `lordfunion.dev`. The primary domain normally uses `public_html`.
 4. Back up existing site files before replacing a document root.
 
 ## Upload over SSH
@@ -14,18 +14,19 @@ GDNN supports GoDaddy's shared Linux/cPanel hosting through `public/api.php`. Th
 From the repository root, replace `~/public_html` below if File Manager shows a different document root:
 
 ```powershell
-scp -r public/* r5xegw92uu6o@lordfunion.dev:~/public_html/
-scp public/.htaccess r5xegw92uu6o@lordfunion.dev:~/public_html/.htaccess
-ssh r5xegw92uu6o@lordfunion.dev "mkdir -p ~/public_html/logs && chmod 755 ~/public_html/logs"
+ssh r5xegw92uu6o@lordfunion.dev "mkdir -p ~/public_html/GDNN/logs"
+scp -r public/* r5xegw92uu6o@lordfunion.dev:~/public_html/GDNN/
+scp public/.htaccess r5xegw92uu6o@lordfunion.dev:~/public_html/GDNN/.htaccess
+ssh r5xegw92uu6o@lordfunion.dev "chmod 755 ~/public_html/GDNN/logs"
 ```
 
 The second command is required because `*` does not include the hidden `.htaccess` file. Do not upload `server.py`, `run.bat`, `.git`, or local test logs.
 
 ## Verify
 
-1. Open `https://lordfunion.dev/` and start a short training run.
+1. Open `https://lordfunion.dev/GDNN/` and start a short training run.
 2. Stop it and confirm the status changes to **Saved**.
-3. Open `https://lordfunion.dev/converter` and confirm the new log appears.
+3. Open `https://lordfunion.dev/GDNN/converter` and confirm the new log appears.
 4. Load it and check that the message identifies one best generation and agent.
 5. Record a short WebM and confirm the download is non-empty.
 

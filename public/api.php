@@ -18,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && $action === 'logs') {
     foreach (glob($logs . DIRECTORY_SEPARATOR . '*.jsonl') ?: [] as $path) {
         $items[] = [
             'name' => basename($path),
-            'url' => '/logs/' . rawurlencode(basename($path)),
+            'url' => 'logs/' . rawurlencode(basename($path)),
             'size' => filesize($path),
             'modified' => filemtime($path),
         ];
@@ -53,7 +53,7 @@ if ($action === 'start') {
     if (file_put_contents($logs . DIRECTORY_SEPARATOR . $name, line($header), LOCK_EX) === false) {
         respond(['ok' => false, 'error' => 'Could not start log'], 500);
     }
-    respond(['ok' => true, 'sessionId' => $sessionId, 'logFile' => $name, 'logFileName' => $name, 'url' => '/logs/' . rawurlencode($name)]);
+    respond(['ok' => true, 'sessionId' => $sessionId, 'logFile' => $name, 'logFileName' => $name, 'url' => 'logs/' . rawurlencode($name)]);
 }
 
 $sessionId = preg_replace('/[^a-f0-9]/', '', (string)($payload['sessionId'] ?? ''));

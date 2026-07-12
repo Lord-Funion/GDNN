@@ -6,7 +6,6 @@
   const fileInput = document.getElementById("fileInput");
   const serverLogs = document.getElementById("serverLogs");
   const fpsInput = document.getElementById("fpsInput");
-  const playbackInput = document.getElementById("playbackInput");
   const recordButton = document.getElementById("recordButton");
   const downloadLink = document.getElementById("downloadLink");
   const converterMessage = document.getElementById("converterMessage");
@@ -26,6 +25,10 @@
 
   function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
+  }
+
+  function lerp(start, end, amount) {
+    return start + (end - start) * amount;
   }
 
   function round(value, places = 2) {
@@ -183,7 +186,7 @@
 
   async function loadServerLogs() {
     try {
-      const response = await fetch("/api/logs");
+      const response = await fetch("api/logs");
       if (!response.ok) {
         throw new Error("log list failed");
       }
@@ -441,6 +444,37 @@
     return index;
   }
 
+  function interpolateAgent(left, right, amount) {
+    if (!right || left.id !== right.id) {
+      return left;
+    }
+    return {
+      ...left,
+      x: lerp(left.x, right.x, amount),
+      y: lerp(left.y, right.y, amount),
+      vy: lerp(left.vy, right.vy, amount),
+      action: amount < 0.5 ? left.action : right.action,
+      grounded: amount < 0.5 ? left.grounded : right.grounded,
+    };
+  }
+
+  function interpolateFrame(frames, index, sourceTime) {
+    const left = frames[index];
+    const right = frames[Math.min(index + 1, frames.length - 1)];
+    const span = Math.max(0.0001, right.t - left.t);
+    const amount = clamp((sourceTime - left.t) / span, 0, 1);
+    const focus = interpolateAgent(left.focus, right.focus, amount);
+    return {
+      ...left,
+      cameraX: lerp(left.cameraX, right.cameraX, amount),
+      bestFitness: lerp(left.bestFitness, right.bestFitness, amount),
+      generationBest: lerp(left.generationBest, right.generationBest, amount),
+      difficulty: lerp(left.difficulty, right.difficulty, amount),
+      focus,
+      agents: [focus],
+    };
+  }
+
   function supportedMimeType() {
     const options = [
       "video/webm;codecs=vp9",
@@ -470,8 +504,8 @@
       lastObjectUrl = "";
     }
 
-    const fps = clamp(Number(fpsInput.value) || 30, 12, 60);
-    const playback = clamp(Number(playbackInput.value) || 4, 1, 30);
+    const fps = 60;
+    const playback = 1;
     const frames = replay.frames;
     const firstT = frames[0].t;
     const lastT = frames[frames.length - 1].t;
@@ -508,7 +542,7 @@
       const elapsed = (performance.now() - started) / 1000;
       const sourceT = firstT + elapsed * playback;
       cursor = findFrameAt(frames, sourceT, cursor);
-      drawFrame(frames[cursor]);
+      drawFrame(interpolateFrame(frames, cursor, sourceT));
       if (manualFrames) {
         videoTrack.requestFrame();
       }
