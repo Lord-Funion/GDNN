@@ -32,10 +32,10 @@ The local launcher uses Python, but GoDaddy shared cPanel hosting runs this proj
 For this repository, a typical SSH deployment from the project directory is:
 
 ```powershell
-ssh r5xegw92uu6o@lordfunion.dev "mkdir -p ~/public_html/GDNN/logs"
-scp -r public/* r5xegw92uu6o@lordfunion.dev:~/public_html/GDNN/
-scp public/.htaccess r5xegw92uu6o@lordfunion.dev:~/public_html/GDNN/.htaccess
-ssh r5xegw92uu6o@lordfunion.dev "chmod 755 ~/public_html/GDNN/logs"
+ssh user@host "mkdir -p ~/public_html/GDNN/logs"
+scp -r public/* user@hos:~/public_html/GDNN/
+scp public/.htaccess user@hos:~/public_html/GDNN/.htaccess
+ssh user@hos "chmod 755 ~/public_html/GDNN/logs"
 ```
 
 Check the document root in the GoDaddy File Manager before running those commands. Add-on domains can use a directory other than `~/public_html`. Existing files should be backed up before replacing the root site.
