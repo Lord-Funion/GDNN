@@ -6,7 +6,6 @@
   const fileInput = document.getElementById("fileInput");
   const serverLogs = document.getElementById("serverLogs");
   const fpsInput = document.getElementById("fpsInput");
-  const playbackInput = document.getElementById("playbackInput");
   const recordButton = document.getElementById("recordButton");
   const downloadLink = document.getElementById("downloadLink");
   const converterMessage = document.getElementById("converterMessage");
@@ -26,6 +25,10 @@
 
   function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
+  }
+
+  function lerp(start, end, amount) {
+    return start + (end - start) * amount;
   }
 
   function round(value, places = 2) {
@@ -59,16 +62,77 @@
     }
 
     const meta = events.find((event) => event.type === "session_start") || {};
-    const frames = events
-      .filter((event) => event.type === "frame" && event.focus && event.obstacles)
+    const allFrames = events
+      .filter((event) => (event.type === "frame" || event.type === "best_run_frame") && event.focus && event.obstacles)
       .map(normalizeFrame)
       .filter(Boolean);
 
-    if (frames.length === 0) {
+    if (allFrames.length === 0) {
       throw new Error("No frame events were found in that log.");
     }
 
-    return { meta, frames };
+    const bestRun = selectBestRun(events, allFrames);
+    return { meta, frames: bestRun.frames, bestRun };
+  }
+
+  function selectBestRun(events, allFrames) {
+    const championFrames = allFrames.filter((frame) => frame.frameType === "best_run_frame");
+    if (championFrames.length > 0) {
+      const bestGeneration = championFrames.reduce(
+        (best, frame) => (frame.runFitness > best.fitness
+          ? { generation: frame.generation, fitness: frame.runFitness, agent: frame.focus.id }
+          : best),
+        { generation: 0, fitness: -1, agent: 0 },
+      );
+      return {
+        ...bestGeneration,
+        frames: championFrames.filter((frame) => frame.generation === bestGeneration.generation),
+      };
+    }
+
+    const candidates = events
+      .filter((event) => event.type === "generation_end" || event.type === "death")
+      .map((event) => ({
+        generation: Number(event.generation) || 0,
+        agent: Number(event.bestAgent ?? event.agent) || 0,
+        fitness: Number(event.bestFitness ?? event.fitness) || 0,
+      }))
+      .filter((run) => run.generation > 0 && run.agent > 0)
+      .sort((a, b) => b.fitness - a.fitness);
+
+    for (const candidate of candidates) {
+      const frames = allFrames
+        .filter((frame) => frame.generation === candidate.generation)
+        .map((frame) => focusFrameOnAgent(frame, candidate.agent))
+        .filter(Boolean);
+      if (frames.length > 0) {
+        return { ...candidate, frames };
+      }
+    }
+
+    const fallbackGeneration = allFrames.reduce(
+      (best, frame) => (frame.generationBest > best.fitness
+        ? { generation: frame.generation, fitness: frame.generationBest }
+        : best),
+      { generation: allFrames[0].generation, fitness: 0 },
+    );
+    const frames = allFrames.filter((frame) => frame.generation === fallbackGeneration.generation);
+    return {
+      generation: fallbackGeneration.generation,
+      agent: frames[0].focus.id,
+      fitness: fallbackGeneration.fitness,
+      frames,
+    };
+  }
+
+  function focusFrameOnAgent(frame, agentId) {
+    const winner = frame.agents.find((agent) => agent.id === agentId)
+      || (frame.focus.id === agentId ? frame.focus : null);
+    if (!winner) {
+      return null;
+    }
+    const cameraX = Math.max(0, winner.x - 260);
+    return { ...frame, cameraX, focus: winner, agents: [winner] };
   }
 
   function normalizeFrame(frame) {
@@ -78,10 +142,13 @@
     }
     const cameraX = Number.isFinite(frame.cameraX) ? frame.cameraX : Math.max(0, focus.x - 260);
     return {
+      frameType: frame.type,
       t: Number(frame.t) || 0,
       generation: frame.generation || 0,
       alive: frame.alive || 0,
       bestFitness: frame.bestFitness || 0,
+      generationBest: frame.generationBest || 0,
+      runFitness: frame.runFitness || 0,
       difficulty: frame.difficulty || 0,
       cameraX,
       focus,
@@ -119,7 +186,7 @@
 
   async function loadServerLogs() {
     try {
-      const response = await fetch("/api/logs");
+      const response = await fetch("api/logs");
       if (!response.ok) {
         throw new Error("log list failed");
       }
@@ -166,7 +233,7 @@
       loadState.textContent = name || "Loaded";
       frameState.textContent = `${replay.frames.length.toLocaleString()} frames`;
       recordState.textContent = "Ready";
-      converterMessage.textContent = "";
+      converterMessage.textContent = `Best run: generation ${replay.bestRun.generation}, agent ${replay.bestRun.agent}, ${Math.floor(replay.bestRun.fitness).toLocaleString()} px.`;
       drawFrame(replay.frames[0]);
     } catch (error) {
       replay = null;
@@ -377,6 +444,37 @@
     return index;
   }
 
+  function interpolateAgent(left, right, amount) {
+    if (!right || left.id !== right.id) {
+      return left;
+    }
+    return {
+      ...left,
+      x: lerp(left.x, right.x, amount),
+      y: lerp(left.y, right.y, amount),
+      vy: lerp(left.vy, right.vy, amount),
+      action: amount < 0.5 ? left.action : right.action,
+      grounded: amount < 0.5 ? left.grounded : right.grounded,
+    };
+  }
+
+  function interpolateFrame(frames, index, sourceTime) {
+    const left = frames[index];
+    const right = frames[Math.min(index + 1, frames.length - 1)];
+    const span = Math.max(0.0001, right.t - left.t);
+    const amount = clamp((sourceTime - left.t) / span, 0, 1);
+    const focus = interpolateAgent(left.focus, right.focus, amount);
+    return {
+      ...left,
+      cameraX: lerp(left.cameraX, right.cameraX, amount),
+      bestFitness: lerp(left.bestFitness, right.bestFitness, amount),
+      generationBest: lerp(left.generationBest, right.generationBest, amount),
+      difficulty: lerp(left.difficulty, right.difficulty, amount),
+      focus,
+      agents: [focus],
+    };
+  }
+
   function supportedMimeType() {
     const options = [
       "video/webm;codecs=vp9",
@@ -406,8 +504,8 @@
       lastObjectUrl = "";
     }
 
-    const fps = clamp(Number(fpsInput.value) || 30, 12, 60);
-    const playback = clamp(Number(playbackInput.value) || 4, 1, 30);
+    const fps = 60;
+    const playback = 1;
     const frames = replay.frames;
     const firstT = frames[0].t;
     const lastT = frames[frames.length - 1].t;
@@ -444,7 +542,7 @@
       const elapsed = (performance.now() - started) / 1000;
       const sourceT = firstT + elapsed * playback;
       cursor = findFrameAt(frames, sourceT, cursor);
-      drawFrame(frames[cursor]);
+      drawFrame(interpolateFrame(frames, cursor, sourceT));
       if (manualFrames) {
         videoTrack.requestFrame();
       }

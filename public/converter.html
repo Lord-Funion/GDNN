@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>GDNN Video Converter</title>
-    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="styles.css">
   </head>
   <body>
     <div class="app-shell converter-shell">
@@ -19,14 +19,14 @@
           <span id="recordState">Idle</span>
         </div>
         <nav class="nav-actions">
-          <a class="link-button" href="/">Trainer</a>
+          <a class="link-button" href="./">Trainer</a>
         </nav>
       </header>
 
       <main class="converter-main">
         <section class="converter-panel">
           <label>
-            <span>Training log</span>
+            <span>Training log (best run only)</span>
             <input id="fileInput" type="file" accept=".jsonl,.ndjson,application/x-ndjson,text/plain">
           </label>
 
@@ -38,12 +38,12 @@
           <div class="field-grid compact-grid">
             <label>
               <span>Video FPS</span>
-              <input id="fpsInput" type="number" min="12" max="60" step="1" value="30">
+              <input id="fpsInput" type="number" min="60" max="60" step="1" value="60" readonly>
             </label>
-            <label>
-              <span>Playback speed</span>
-              <input id="playbackInput" type="number" min="1" max="30" step="1" value="4">
-            </label>
+            <div class="fixed-field">
+              <span>Playback</span>
+              <strong>GD real-time (1x)</strong>
+            </div>
           </div>
 
           <div class="button-row">
@@ -59,6 +59,6 @@
       </main>
     </div>
 
-    <script src="/converter.js"></script>
+    <script src="converter.js"></script>
   </body>
 </html>

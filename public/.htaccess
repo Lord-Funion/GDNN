@@ -1,0 +1,8 @@
+Options -Indexes
+RewriteEngine On
+
+RewriteRule ^api/logs$ api.php?action=logs [L,QSA]
+RewriteRule ^api/session/start$ api.php?action=start [L,QSA]
+RewriteRule ^api/session/log$ api.php?action=log [L,QSA]
+RewriteRule ^api/session/finish$ api.php?action=finish [L,QSA]
+RewriteRule ^converter/?$ converter.html [L]

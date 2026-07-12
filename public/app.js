@@ -33,6 +33,11 @@
   const NETWORK = { inputs: 14, hidden: 12, outputs: 2 };
   const KIND_CODE = { spike: 1, block: 2, gap: 3 };
   const CODE_KIND = { 1: "spike", 2: "block", 3: "gap" };
+  const RATED_PATTERNS = window.GDNN_RATED_PATTERNS || {
+    motifs: [{ sourceId: 0, offsets: [0], weight: 1 }],
+    pacing: [280, 320, 430],
+    sources: [],
+  };
 
   let trainer = null;
   let demoLevel = null;
@@ -210,81 +215,66 @@
 
     generateGroup() {
       const d = difficultyAt(this.nextX);
-      const spacing = clamp(lerp(330, 104, d) + this.rng.range(-38, 56) * (1 - d * 0.35), 88, 370);
+      const authoredPacing = RATED_PATTERNS.pacing[this.rng.int(0, RATED_PATTERNS.pacing.length - 1)];
+      const spacing = clamp(lerp(authoredPacing * 0.88, authoredPacing * 0.46, d)
+        + this.rng.range(-28, 34) * (1 - d * 0.25), 88, 390);
       const x = this.nextX + spacing;
       const roll = this.rng.next();
-      let groupWidth = 44;
+      const maxSpikes = d < 0.16 ? 1 : d < 0.48 ? 2 : 4;
+      const candidates = RATED_PATTERNS.motifs.filter((motif) => motif.offsets.length <= maxSpikes);
+      const motif = this.pickWeighted(candidates.length ? candidates : RATED_PATTERNS.motifs);
+      const motifScale = lerp(1.55, 1.02, d);
+      const offsets = motif.offsets.map((offset) => offset * motifScale);
+      const challenge = d >= 0.92 ? 3 : d >= 0.72 ? 2 : d >= 0.42 ? 1 : 0;
+      const spikeW = lerp(36, 24, d);
+      const spikeH = lerp(45, 66, d);
+      let baseX = x;
+      let groupWidth = 0;
 
-      if (d < 0.18) {
-        if (roll < 0.72) {
-          this.add("spike", x, 38, 44, 0);
-          groupWidth = 38;
-        } else {
-          this.add("block", x, 38, 38, 0);
-          groupWidth = 38;
-        }
-      } else if (d < 0.45) {
-        if (roll < 0.38) {
-          this.add("spike", x, 35, 45, 0);
-          this.add("spike", x + 42, 35, 45, 0);
-          groupWidth = 77;
-        } else if (roll < 0.72) {
-          this.add("block", x, 42, 48, 0);
-          groupWidth = 42;
-        } else {
-          const gapW = lerp(86, 118, d);
-          this.add("gap", x, gapW, 0, 0);
-          groupWidth = gapW;
-        }
-      } else if (d < 0.72) {
-        if (roll < 0.28) {
-          for (let i = 0; i < 3; i += 1) {
-            this.add("spike", x + i * 38, 32, 50, 1);
-          }
-          groupWidth = 110;
-        } else if (roll < 0.52) {
-          this.add("block", x, 38, 58, 1);
-          this.add("spike", x + 86, 33, 52, 1);
-          groupWidth = 119;
-        } else if (roll < 0.76) {
-          const gapW = lerp(114, 152, d);
-          this.add("gap", x, gapW, 0, 1);
-          this.add("spike", x + gapW + 58, 32, 50, 1);
-          groupWidth = gapW + 90;
-        } else {
-          this.add("spike", x, 30, 52, 1);
-          this.add("spike", x + 96, 30, 52, 1);
-          groupWidth = 126;
-        }
-      } else {
-        const step = lerp(126, 78, d);
-        const spikeW = lerp(31, 23, d);
-        const spikeH = lerp(54, 66, d);
-        if (roll < 0.30) {
-          const count = this.rng.int(2, 4);
-          for (let i = 0; i < count; i += 1) {
-            this.add("spike", x + i * step, spikeW, spikeH, 2);
-          }
-          groupWidth = (count - 1) * step + spikeW;
-        } else if (roll < 0.54) {
-          const gapW = lerp(142, 196, d);
-          this.add("gap", x, gapW, 0, 2);
-          this.add("spike", x + gapW + lerp(74, 48, d), spikeW, spikeH, 2);
-          groupWidth = gapW + 82;
-        } else if (roll < 0.77) {
-          this.add("block", x, 31, 68, 2);
-          this.add("spike", x + lerp(96, 68, d), spikeW, spikeH, 2);
-          this.add("spike", x + lerp(190, 137, d), spikeW, spikeH, 2);
-          groupWidth = lerp(220, 166, d);
-        } else {
-          this.add("spike", x, spikeW, spikeH, 3);
-          this.add("spike", x + lerp(86, 58, d), spikeW, spikeH, 3);
-          this.add("block", x + lerp(169, 118, d), 26, 62, 3);
-          groupWidth = lerp(205, 145, d);
+      if (d >= 0.38 && roll < lerp(0.08, 0.24, d)) {
+        const gapW = lerp(86, 188, d);
+        this.add("gap", x, gapW, 0, challenge);
+        baseX = x + gapW + lerp(76, 42, d);
+        groupWidth = baseX - x;
+      } else if (d >= 0.52 && roll < lerp(0.18, 0.42, d)) {
+        const blockW = lerp(40, 27, d);
+        this.add("block", x, blockW, lerp(50, 72, d), challenge);
+        baseX = x + lerp(94, 62, d);
+        groupWidth = baseX - x;
+      } else if (d < 0.18 && roll > 0.82) {
+        this.add("block", x, 38, 38, 0);
+        this.nextX = x + 38;
+        return;
+      }
+
+      for (const offset of offsets) {
+        this.add("spike", baseX + offset, spikeW, spikeH, challenge);
+      }
+      groupWidth = Math.max(groupWidth, baseX - x + offsets[offsets.length - 1] + spikeW);
+
+      if (d >= 0.78 && roll > 0.72) {
+        const timingWindow = lerp(126, 70, d);
+        this.add("spike", x + groupWidth + timingWindow, spikeW, spikeH, challenge);
+        groupWidth += timingWindow + spikeW;
+        if (d >= 0.94) {
+          this.add("block", x + groupWidth + lerp(72, 48, d), 25, 66, 3);
+          groupWidth += lerp(97, 73, d);
         }
       }
 
       this.nextX = x + groupWidth;
+    }
+
+    pickWeighted(motifs) {
+      const total = motifs.reduce((sum, motif) => sum + motif.weight, 0);
+      let roll = this.rng.range(0, total);
+      for (const motif of motifs) {
+        roll -= motif.weight;
+        if (roll <= 0) {
+          return motif;
+        }
+      }
+      return motifs[motifs.length - 1];
     }
 
     add(kind, x, w, h, challenge) {
@@ -360,6 +350,7 @@
       this.jumps = 0;
       this.fitness = 0;
       this.deathReason = "";
+      this.trajectory = [];
     }
 
     step(level) {
@@ -479,7 +470,7 @@
 
     async start(meta) {
       try {
-        const response = await fetch("/api/session/start", {
+        const response = await fetch("api/session/start", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(meta),
@@ -528,7 +519,7 @@
       const batch = this.queue.splice(0, 200);
       this.inFlight = true;
       try {
-        const response = await fetch("/api/session/log", {
+        const response = await fetch("api/session/log", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ sessionId: this.sessionId, events: batch }),
@@ -561,7 +552,7 @@
 
       if (this.sessionId && !this.failed) {
         try {
-          await fetch("/api/session/finish", {
+          await fetch("api/session/finish", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ sessionId: this.sessionId, reason, summary }),
@@ -627,6 +618,10 @@
           player: PLAYER,
           gravity: GRAVITY,
           jumpVy: JUMP_VY,
+          mapData: {
+            version: RATED_PATTERNS.version,
+            sources: RATED_PATTERNS.sources.map((source) => ({ id: source.id, name: source.name })),
+          },
         },
         network: NETWORK,
       };
@@ -667,6 +662,16 @@
           continue;
         }
         const reason = agent.step(this.level);
+        if (this.generationTick === 1 || this.generationTick % 3 === 0 || reason) {
+          agent.trajectory.push([
+            this.generationTick,
+            round(agent.x, 1),
+            round(agent.y, 1),
+            round(agent.vy, 2),
+            agent.action,
+            agent.grounded ? 1 : 0,
+          ]);
+        }
         if (reason) {
           this.logger.emit({
             type: "death",
@@ -695,6 +700,7 @@
         this.bestEverFitness = best.fitness;
         this.bestEverBrain = best.brain.clone();
         this.bestEverGeneration = this.generation;
+        this.emitBestRun(best);
       }
 
       this.logger.emit({
@@ -728,6 +734,30 @@
       }
 
       this.beginGeneration(next);
+    }
+
+    emitBestRun(agent) {
+      for (const state of agent.trajectory) {
+        const [tick, x, y, vy, action, grounded] = state;
+        const cameraX = Math.max(0, x - 260);
+        const snapshot = [agent.id, x, y, vy, action, grounded];
+        this.logger.emit({
+          type: "best_run_frame",
+          t: round(tick / 60, 3),
+          tick,
+          generation: this.generation,
+          alive: grounded || y <= MAX_FALL_Y ? 1 : 0,
+          bestFitness: round(agent.fitness, 2),
+          generationBest: round(agent.fitness, 2),
+          runFitness: round(agent.fitness, 2),
+          speed: round(speedFor(x), 3),
+          difficulty: round(difficultyAt(x), 4),
+          cameraX: round(cameraX, 1),
+          focus: snapshot,
+          agents: [snapshot],
+          obstacles: this.level.snapshot(cameraX - 120, cameraX + VIEW_W + 160),
+        });
+      }
     }
 
     focusAgent() {
@@ -793,6 +823,13 @@
       }
       this.stopping = true;
       this.active = false;
+      const currentBest = [...this.agents].sort((a, b) => b.fitness - a.fitness)[0];
+      if (currentBest && currentBest.fitness > this.bestEverFitness) {
+        this.bestEverFitness = currentBest.fitness;
+        this.bestEverBrain = currentBest.brain.clone();
+        this.bestEverGeneration = this.generation;
+        this.emitBestRun(currentBest);
+      }
       const summary = {
         generations: this.generation,
         bestFitness: round(this.bestEverFitness, 2),

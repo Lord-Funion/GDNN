@@ -146,7 +146,7 @@ class Handler(BaseHTTPRequestHandler):
             files.append(
                 {
                     "name": path.name,
-                    "url": f"/logs/{path.name}",
+                    "url": f"logs/{path.name}",
                     "size": stat.st_size,
                     "modified": stat.st_mtime,
                 }
@@ -184,7 +184,7 @@ class Handler(BaseHTTPRequestHandler):
                 "sessionId": session_id,
                 "logFile": str(log_path),
                 "logFileName": name,
-                "url": f"/logs/{name}",
+                "url": f"logs/{name}",
             }
         )
 

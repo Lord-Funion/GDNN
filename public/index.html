@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>GDNN Trainer</title>
-    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="styles.css">
   </head>
   <body>
     <div class="app-shell">
@@ -20,7 +20,7 @@
         </div>
         <nav class="nav-actions">
           <button id="stopButton" class="icon-button danger" type="button" disabled title="Stop training">Stop</button>
-          <a class="link-button" href="/converter" target="_blank" rel="noreferrer">Video converter</a>
+          <a class="link-button" href="converter" target="_blank" rel="noreferrer">Video converter</a>
         </nav>
       </header>
 
@@ -79,13 +79,14 @@
           <span id="finishSummary"></span>
           <div class="button-row">
             <a id="openLogLink" class="link-button" href="#" target="_blank" rel="noreferrer">Open log</a>
-            <a class="primary-button" href="/converter" target="_blank" rel="noreferrer">Convert video</a>
+            <a class="primary-button" href="converter" target="_blank" rel="noreferrer">Convert video</a>
             <button id="restartButton" class="icon-button" type="button">New run</button>
           </div>
         </section>
       </main>
     </div>
 
-    <script src="/app.js"></script>
+    <script src="data/rated-patterns.js"></script>
+    <script src="app.js"></script>
   </body>
 </html>

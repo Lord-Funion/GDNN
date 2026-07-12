@@ -349,6 +349,22 @@ button:disabled {
   gap: 7px;
 }
 
+.fixed-field {
+  display: grid;
+  gap: 7px;
+}
+
+.fixed-field strong {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  padding: 0 10px;
+  color: var(--text);
+  background: #0a0f15;
+  font-size: 14px;
+}
+
 .converter-panel input {
   width: 100%;
   min-height: 40px;
