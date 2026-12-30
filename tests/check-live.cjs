@@ -17,6 +17,7 @@ async function check(filename) {
   assert.ok(expected > 100);
   assert.equal(data.invalid, 0);
   assert.ok(data.gameplayObjectCount > 0);
+  console.log("Unresolved by ID", JSON.stringify(data.unresolved));
   const agent = new GDNN_ImportedLevel(data).fork();
   for (let i = 0; i < 600; i++) {
     agent.advance(i * data.startSpeed);

@@ -69,7 +69,13 @@
         (level.counts.trigger || 0) + " triggers",
         level.disabled + " No Touch",
       ].join("  ·  ");
-      el("caveats").textContent = level.warnings.join(" · ");
+      const notes = [...level.warnings];
+      for (const [kind, counts] of Object.entries(level.unresolved)) {
+        const groups = Object.entries(counts).sort((a,b) => b[1] - a[1]);
+        if (groups.length) notes.push(kind + " by ID " + groups.slice(0, 10)
+          .map(([id, count]) => "#" + id + " × " + count).join(", "));
+      }
+      el("caveats").textContent = notes.join(" · ");
       el("courseHint").textContent = "Schematic view. Trigger effects and physics are approximate.";
       el("report").hidden = false;
       el("filter").value = "";

@@ -211,6 +211,12 @@
     }
     items.sort((a, b) => a.x - b.x || a.id - b.id);
     pairPortals(items);
+    const unresolved = { unknown: {}, triggers: {} };
+    for (const item of items) {
+      const group = item.kind === "unknown" ? unresolved.unknown :
+        item.kind === "trigger" && !item.active && !item.noTouch ? unresolved.triggers : null;
+      if (group) group[item.sourceId] = (group[item.sourceId] || 0) + 1;
+    }
     const warnings = [];
     if (invalid) warnings.push(invalid + " malformed records retained without geometry");
     if (unsupported) warnings.push(unsupported + " triggers stored without execution");
@@ -231,7 +237,7 @@
       startDual: header.kA8 === "1", startGravity: header.kA11 === "1" ? -1 : 1,
       startMirror: header.kA28 === "1", length: Number.isFinite(end) ? end : right + 180,
       objectCount: records.length, gameplayObjectCount: gameplay, catalogVersion: CATALOG.version,
-      items, header, records, counts, invalid, disabled, unsupported, inspectionOnly, warnings,
+      items, header, records, counts, invalid, disabled, unsupported, inspectionOnly, warnings, unresolved,
     };
   }
 
