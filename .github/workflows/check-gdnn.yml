@@ -1,0 +1,44 @@
+name: GDNN checks
+on:
+  push:
+    branches: [main, gdnn-level-engine]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check server and trainer
+        run: |
+          php -l public/api.php
+          python3 -m unittest discover -s tests -v
+          for file in public/*.js; do node --check "$file"; done
+          node --test tests/*.test.cjs
+      - name: Validate the PHP level endpoint using cached data
+        run: |
+          python3 - <<'PY'
+          import base64, gzip, json, pathlib
+          cache = pathlib.Path("level-cache")
+          cache.mkdir(exist_ok=True)
+          raw = b"kA2,0;1,8,2,150,3,15;"
+          layout = base64.urlsafe_b64encode(gzip.compress(raw)).decode()
+          (cache / "42.json").write_text(json.dumps({"id":42,"encodedLevel":layout}))
+          PY
+          php -r '$_SERVER["REQUEST_METHOD"]="GET"; $_GET=["action"=>"level","id"=>"42"]; require "public/api.php";' > "$RUNNER_TEMP/cached.json"
+          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["ok"] and r["level"]["cached"] and r["level"]["id"] == 42' "$RUNNER_TEMP/cached.json"
+      - name: Verify a public ID through Python and the PHP cache
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/gdnn-level-engine'
+        run: |
+          python3 -c 'import json,level_import; print(json.dumps({"ok": True, "level": level_import.get_level(6508283)}))' > "$RUNNER_TEMP/download.json"
+          node tests/check-live.cjs "$RUNNER_TEMP/download.json"
+          php -r '$_SERVER["REQUEST_METHOD"]="GET"; $_GET=["action"=>"level","id"=>"6508283"]; require "public/api.php";' > "$RUNNER_TEMP/php.json"
+          node tests/check-live.cjs "$RUNNER_TEMP/php.json"
