@@ -55,6 +55,16 @@ def collision_ids(array_name: str) -> set[int]:
     return values
 
 
+def ranges(ids: set[int]) -> list[list[int]]:
+    runs = []
+    for value in sorted(ids):
+        if runs and runs[-1][1] + 1 == value:
+            runs[-1][1] = value
+        else:
+            runs.append([value, value])
+    return runs
+
+
 def build_catalog(objects: dict[str, int]) -> dict[str, object]:
     exact_solids = collision_ids("solidObjects")
     exact_hazards = collision_ids("hazardObjects")
@@ -94,7 +104,13 @@ def build_catalog(objects: dict[str, int]) -> dict[str, object]:
 
     spikes.difference_update(saws | rect_hazards)
     return {
-        "version": 2,
+        "version": 3,
+        "knownRanges": ranges(set(names)),
+        "triggerIds": sorted(collision_ids("triggerObjects") | {
+            i for i, name in names.items() if name.endswith("_trigger")
+        }),
+        "pickupIds": sorted({i for i, name in names.items() if name.endswith("_collectable")} | {142, 1329}),
+        "particleRanges": ranges({i for i, name in names.items() if "particle" in name}),
         "source": SOURCE,
         "collisionSource": COLLISION_SOURCE,
         "solids": sorted(solids),

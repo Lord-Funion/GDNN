@@ -7,30 +7,47 @@
     <meta name="description" content="Train and observe neural-network agents on an obstacle course. Configure the population, duration and simulation speed, and watch training metrics update.">
     <link rel="canonical" href="https://lordfunion.dev/GDNN/">
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="styles.css?v=20260712e">
+    <link rel="stylesheet" href="styles.css?v=20261230b">
   </head>
   <body>
     <noscript><p>GDNN is an interactive neural-network training lab. Enable JavaScript to train agents, view their progress and export training results.</p></noscript>
     <div class="app-shell">
       <header class="topbar">
-        <div class="brand">
-          <span class="brand-mark"></span>
-          <span>GDNN Trainer</span>
-        </div>
-        <div class="status-strip" aria-live="polite">
-          <span id="runState">Idle</span>
-          <span id="timerText">0h 0m 00s</span>
-          <span id="logState">No log</span>
-        </div>
-        <nav class="nav-actions">
-          <button id="stopButton" class="icon-button danger" type="button" disabled title="Stop training">Stop</button>
-          <a class="link-button" href="converter" target="_blank" rel="noreferrer">Video converter</a>
+        <div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 36"><path fill="#947fff" d="M0 18 10 1h13L13 18l10 17H10z"/><path fill="#5ef6d6" d="M18 18 28 1l10 17-10 17z"/><path fill="#0a0920" d="m25 18 3-5 3 5-3 5z"/></svg> GDNN</div>
+        <nav aria-label="Workspace">
+          <a href="./" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg> Trainer</a>
+          <a href="converter"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M3 5h18v14H3z M3 9h18 M8 5l-2 4 M14 5l-2 4 M20 5l-2 4 M10 12l4 2-4 2z"/></svg> Video studio</a>
         </nav>
+        <div class="status-strip" aria-live="polite">
+          <span id="runState">Ready</span>
+          <button id="helpButton" class="plain" type="button" aria-label="Help" title="How training works"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M12 11v6M12 7v.5 M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0"/></svg></button>
+        </div>
       </header>
-
       <main class="stage">
-        <canvas id="gameCanvas" width="1280" height="720"></canvas>
-
+        <section class="viewport" id="viewport">
+          <canvas id="gameCanvas" width="1280" height="320" aria-label="Training course"></canvas>
+          <div class="preview-heading">
+            <span id="previewName">Demo course</span>
+            <div class="tools">
+              <button id="pausePreview" type="button" class="plain" aria-label="Pause preview" title="Pause preview"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M8 5v14M16 5v14"/></svg></button>
+              <button id="expand" type="button" class="plain" aria-label="Full screen" title="Full screen"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5"/></svg></button>
+            </div>
+          </div>
+          <div class="session">
+            <span id="timerText">0h 0m 00s</span>
+            <span id="logState">No log</span>
+            <button id="stopButton" class="danger" type="button" disabled>Stop</button>
+          </div>
+          <section id="finishPanel" class="finish-panel" hidden>
+            <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M5 22V3c5-5 10 5 15 0v12c-5 5-10-5-15 0"/></svg> Training complete</h2>
+            <p id="finishSummary"></p>
+            <div class="button-row">
+              <a id="openLogLink" class="link-button" href="#" target="_blank" rel="noreferrer">Open log</a>
+              <a class="link-button" href="converter">Video studio</a>
+              <button id="restartButton" class="primary-button" type="button">New run</button>
+            </div>
+          </section>
+        </section>
         <section class="metrics-panel" aria-label="Training metrics">
           <div>
             <span>Generation</span>
@@ -45,42 +62,73 @@
             <strong id="bestText">0</strong>
           </div>
           <div>
-            <span>Difficulty</span>
+            <span id="progressLabel">Progress</span>
             <strong id="difficultyText">0%</strong>
           </div>
         </section>
-
-        <section id="launchOverlay" class="launch-overlay">
-          <form id="launchForm" class="launch-panel">
-            <h1>Neural Dash Lab</h1>
-            <div class="field-grid">
+        <section id="launchOverlay">
+          <form id="launchForm">
+            <section class="card course-panel">
+              <h1><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4"/></svg> Course</h1>
               <div class="course-picker">
-                <span>Course</span>
                 <div class="segmented-control" role="radiogroup" aria-label="Training course">
                   <label>
-                    <input id="endlessModeInput" type="radio" name="courseMode" value="endless" checked>
-                    <span>Endless</span>
+                    <input id="levelModeInput" type="radio" name="courseMode" value="level" checked>
+                    <span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M10 3L6 21 M18 3l-4 18 M3 9h18 M2 15h18"/></svg>Level ID</span>
                   </label>
                   <label>
-                    <input id="levelModeInput" type="radio" name="courseMode" value="level">
-                    <span>Level ID</span>
+                    <input id="fileModeInput" type="radio" name="courseMode" value="file">
+                    <span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M3 5h7l2 3h9v12H3z M3 10h18"/></svg>Local file</span>
+                  </label>
+                  <label>
+                    <input id="endlessModeInput" type="radio" name="courseMode" value="endless">
+                    <span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M12 12C8 6 3 6 3 12s5 6 9 0 9-6 9 0-5 6-9 0"/></svg>Endless</span>
                   </label>
                 </div>
               </div>
-              <label id="levelIdField" hidden>
-                <span>Geometry Dash level ID</span>
+              <div class="source-row"><label id="levelIdField" hidden>
+                <span>Level ID</span>
                 <input id="levelIdInput" name="levelId" type="number" min="1" max="999999999" step="1" value="6508283">
               </label>
+              <label id="levelFileField" hidden>
+                <span>Level string, JSON or unencrypted XML export</span>
+                <input type="file" id="levelFile">
+              </label>
+              <button type="button" class="link-button" id="inspect"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5 M3 12h18"/></svg> Load level</button></div>
+              <section id="report" hidden>
+                <strong id="levelTitle"></strong>
+                <small id="levelSource"></small>
+                <canvas id="overview" width="900" height="220" aria-label="Object positions across the level"></canvas>
+                <p id="coverage"></p>
+                <p id="caveats"></p>
+                <details>
+                  <summary>Object inspector</summary>
+                  <label><span>Filter by object ID or type</span><input type="search" id="filter" placeholder="e.g. 901 or spike"></label>
+                  <div class="pager">
+                    <button type="button" class="icon-button" id="prev">Previous</button>
+                    <output id="position"></output>
+                    <button type="button" class="icon-button" id="next">Next</button>
+                  </div>
+                  <code id="objectFields"></code>
+                  <button type="button" class="link-button" id="exportRecords">Export all records</button>
+                </details>
+              </section>
+
+              <p id="courseHint"></p>
+            </section>
+            <section class="card settings">
+              <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M4 5h4m4 0h8M4 12h11m4 0h1M4 19h2m4 0h10 M8 3h4v4H8z M15 10h4v4h-4z M6 17h4v4H6z"/></svg> Training settings</h2>
+              <div class="field-grid">
               <label>
                 <span>Duration</span>
-                <input id="durationInput" name="duration" value="0h 2m 0s" inputmode="text" autocomplete="off">
+                <input id="durationInput" name="duration" value="2m 0s" inputmode="text" autocomplete="off">
               </label>
               <label>
                 <span>Population</span>
                 <input id="populationInput" name="population" type="number" min="8" max="300" step="1" value="80">
               </label>
               <label>
-                <span class="field-label-row">Simulation speed <output id="speedValue" for="speedInput">10</output></span>
+                <span class="field-label-row">Speed <output id="speedValue" for="speedInput">10</output></span>
                 <input id="speedInput" name="speed" type="range" min="1" max="60" step="1" value="10">
               </label>
               <label>
@@ -88,29 +136,32 @@
                 <input id="logFpsInput" name="logFps" type="number" min="5" max="60" step="1" value="60">
               </label>
             </div>
-            <p id="formError" class="form-error" role="alert"></p>
-            <div class="button-row">
-              <button class="primary-button" type="submit">Start training</button>
-            </div>
+
+              <p id="formError" role="alert"></p>
+              <button class="primary-button" type="submit"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M6 4l13 8-13 8z"/></svg> Start training</button>
+            </section>
           </form>
         </section>
-
-        <section id="finishPanel" class="finish-panel" hidden>
-          <strong>Training complete</strong>
-          <span id="finishSummary"></span>
-          <div class="button-row">
-            <a id="openLogLink" class="link-button" href="#" target="_blank" rel="noreferrer">Open log</a>
-            <a class="primary-button" href="converter" target="_blank" rel="noreferrer">Convert video</a>
-            <button id="restartButton" class="icon-button" type="button">New run</button>
-          </div>
-        </section>
       </main>
+      <dialog id="guide">
+        <button type="button" class="plain" id="closeHelp" aria-label="Close"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+        <h2>How training works</h2>
+        <p>Load a level by ID or choose a file to inspect its objects. Use Endless for a generated course.</p>
+        <p>Population sets the number of agents per generation. The best performers pass their neural network weights on to the next generation.</p>
+        <p>Speed sets the number of simulation steps per frame. Log FPS sets how often GDNN samples a run for replay.</p>
+        <p>Use Video studio to review the best run and export a WebM. The trainer approximates physics and flags unsupported objects.</p>
+      </dialog>
     </div>
 
     <script src="data/rated-patterns.js?v=20260712"></script>
-    <script src="data/gameplay-objects.js?v=20260712b"></script>
-    <script src="gd-level.js?v=20260712e"></script>
+    <script src="data/gameplay-objects.js?v=20261230b"></script>
+    <script src="gd-codec.js?v=20261230b"></script>
+    <script src="gd-level.js?v=20261230b"></script>
+    <script src="gd-world.js?v=20261230b"></script>
+    <script src="gd-markers.js?v=20261230b"></script>
+    <script src="scene.js?v=20261230b"></script>
+    <script src="inspector.js?v=20261230b"></script>
     <script src="gd-textures.js?v=20260712a"></script>
-    <script src="app.js?v=20260712j"></script>
+    <script src="app.js?v=20261230b"></script>
   </body>
 </html>

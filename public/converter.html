@@ -7,27 +7,28 @@
     <meta name="description" content="Load a GDNN training log, replay the best run, choose playback and frame-rate settings, and record a WebM video in the browser.">
     <link rel="canonical" href="https://lordfunion.dev/GDNN/converter">
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="styles.css?v=20260712e">
+    <link rel="stylesheet" href="styles.css?v=20261230b">
   </head>
   <body>
     <div class="app-shell converter-shell">
       <header class="topbar">
-        <div class="brand">
-          <span class="brand-mark"></span>
-          <span>GDNN Video Converter</span>
-        </div>
+        <div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 36"><path fill="#947fff" d="M0 18 10 1h13L13 18l10 17H10z"/><path fill="#5ef6d6" d="M18 18 28 1l10 17-10 17z"/><path fill="#0a0920" d="m25 18 3-5 3 5-3 5z"/></svg> GDNN</div>
+        <nav aria-label="Workspace">
+          <a href="./"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg> Trainer</a>
+          <a href="converter" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M3 5h18v14H3z M3 9h18 M8 5l-2 4 M14 5l-2 4 M20 5l-2 4 M10 12l4 2-4 2z"/></svg> Video studio</a>
+        </nav>
         <div class="status-strip" aria-live="polite">
-          <span id="loadState">No log</span>
-          <span id="frameState">0 frames</span>
           <span id="recordState">Idle</span>
         </div>
-        <nav class="nav-actions">
-          <a class="link-button" href="./">Trainer</a>
-        </nav>
       </header>
-
       <main class="converter-main">
-        <section class="converter-panel">
+        <section class="replay-stage">
+          <canvas id="replayCanvas" width="1280" height="720"></canvas>
+          <div class="file-strip"><span id="loadState">No log</span><span id="frameState">0 frames</span></div>
+          <input id="scrub" type="range" min="0" max="1" value="0" aria-label="Replay frame" disabled>
+        </section>
+        <section class="card converter-panel">
+          <h1><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M3 5h18v14H3z M3 9h18 M8 5l-2 4 M14 5l-2 4 M20 5l-2 4 M10 12l4 2-4 2z"/></svg> Video studio</h1>
           <label>
             <span>Training log (best run only)</span>
             <input id="fileInput" type="file" accept=".jsonl,.ndjson,application/x-ndjson,text/plain">
@@ -50,19 +51,17 @@
           </div>
 
           <div class="button-row">
-            <button id="recordButton" class="primary-button" type="button" disabled>Record WebM</button>
+            <button id="recordButton" class="primary-button" type="button" disabled><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg> Record WebM</button>
             <a id="downloadLink" class="link-button" href="#" download hidden>Download video</a>
           </div>
           <p id="converterMessage" class="form-error" role="status"></p>
         </section>
 
-        <section class="replay-stage">
-          <canvas id="replayCanvas" width="1280" height="720"></canvas>
-        </section>
       </main>
     </div>
-
+    <script src="scene.js?v=20261230b"></script>
     <script src="gd-textures.js?v=20260712a"></script>
-    <script src="converter.js?v=20260712g"></script>
+    <script src="gd-markers.js?v=20261230b"></script>
+    <script src="converter.js?v=20261230b"></script>
   </body>
 </html>

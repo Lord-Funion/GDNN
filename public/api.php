@@ -115,40 +115,61 @@ function line(array $value): string {
     return json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
 }
 
-function getLevel(int $levelId, string $cacheDirectory): array {
-    if (!is_dir($cacheDirectory) && !mkdir($cacheDirectory, 0755, true) && !is_dir($cacheDirectory)) {
-        throw new RuntimeException('Could not create the level cache.');
+function validLayout(?array $level, int $id): bool {
+    if (($level['id'] ?? null) !== $id) return false;
+    $data = $level['encodedLevel'] ?? null;
+    if (!is_string($data) || $data === '' || strlen($data) > MAX_REMOTE_BYTES) return false;
+    if (!str_contains($data, ',')) {
+        $bytes = base64_decode(strtr(trim($data), '-_', '+/'), true);
+        if ($bytes === false || !function_exists('zlib_decode')) return false;
+        $data = @zlib_decode($bytes, 67108864);
+        if ($data === false) return false;
     }
+    foreach (array_slice(explode(';', $data, 25), 0, 24) as $row) {
+        $tokens = explode(',', trim($row));
+        $keys = [];
+        for ($i = 0; $i + 1 < count($tokens); $i += 2) $keys[$tokens[$i]] = true;
+        if (isset($keys[1], $keys[2], $keys[3])) return true;
+    }
+    return false;
+}
+
+function getLevel(int $levelId, string $cacheDirectory): array {
     $cachePath = $cacheDirectory . DIRECTORY_SEPARATOR . $levelId . '.json';
-    if (is_file($cachePath)) {
-        $cached = json_decode((string)file_get_contents($cachePath), true);
-        if (is_array($cached) && !empty($cached['encodedLevel'])) {
+    $stale = null;
+    if (is_file($cachePath) && filesize($cachePath) <= MAX_REMOTE_BYTES + 4096) {
+        $cached = json_decode((string)@file_get_contents($cachePath), true);
+        if (is_array($cached) && validLayout($cached, $levelId)) {
             $cached['cached'] = true;
-            return $cached;
+            if (time() - filemtime($cachePath) < 21600) return $cached;
+            $stale = $cached;
         }
     }
 
-    $errors = [];
-    foreach (['fetchPreviewLevel', 'fetchOfficialLevel', 'fetchDatasetLevel'] as $fetcher) {
+    foreach (['fetchOfficialLevel', 'fetchDatasetLevel', 'fetchPreviewLevel'] as $fetcher) {
         try {
             $level = $fetcher($levelId);
-        } catch (RuntimeException $error) {
-            $errors[] = $error->getMessage();
+            if (!validLayout($level, $levelId)) continue;
+        } catch (RuntimeException | TypeError $error) {
             continue;
         }
-        if ($level !== null) {
-            file_put_contents($cachePath, json_encode($level, JSON_UNESCAPED_SLASHES), LOCK_EX);
-            return $level;
+        if (is_dir($cacheDirectory) || @mkdir($cacheDirectory, 0755, true)) {
+            $temp = @tempnam($cacheDirectory, 'layout');
+            if ($temp !== false) {
+                $body = json_encode($level, JSON_UNESCAPED_SLASHES);
+                if ($body === false || @file_put_contents($temp, $body) !== strlen($body)
+                    || !@rename($temp, $cachePath)) @unlink($temp);
+            }
         }
+        return $level;
     }
-
-    $detail = $errors ? $errors[count($errors) - 1] : 'Level data was unavailable.';
-    throw new RuntimeException("Could not import level {$levelId}. {$detail}");
+    if ($stale) return $stale + ['stale' => true];
+    throw new RuntimeException("No complete layout for {$levelId}. Check the ID or import a local file.");
 }
 
 function fetchPreviewLevel(int $levelId): ?array {
     $query = http_build_query(['dataset' => DATASET_NAME, 'config' => 'default', 'split' => 'train']);
-    $payload = remoteJson(DATASET_BASE . '/first-rows?' . $query, 30);
+    $payload = remoteJson(DATASET_BASE . '/first-rows?' . $query, 9);
     foreach (($payload['rows'] ?? []) as $item) {
         $row = $item['row'] ?? [];
         if ((int)($row['level_id'] ?? 0) !== $levelId) continue;
@@ -168,27 +189,10 @@ function fetchDatasetLevel(int $levelId): ?array {
         'length' => 1,
     ]);
     $url = DATASET_BASE . '/filter?' . $query;
-    $lastError = 'The rated-level index is unavailable.';
-    for ($attempt = 0; $attempt < 3; $attempt++) {
-        try {
-            $payload = remoteJson($url, 45);
-        } catch (RuntimeException $error) {
-            $lastError = $error->getMessage();
-            if ($attempt < 2) {
-                usleep(1000000);
-                continue;
-            }
-            throw new RuntimeException($lastError);
-        }
-        $rows = $payload['rows'] ?? [];
-        if (!$rows) return null;
-        $item = $rows[0];
-        if (in_array('level_string', $item['truncated_cells'] ?? [], true)) {
-            throw new RuntimeException('That level is too large for the public dataset viewer.');
-        }
-        return datasetRecord($item['row'] ?? [], 'Geometry Dash Level Dataset');
-    }
-    throw new RuntimeException($lastError);
+    $payload = remoteJson($url, 15);
+    $item = $payload['rows'][0] ?? null;
+    if (!$item || in_array('level_string', $item['truncated_cells'] ?? [], true)) return null;
+    return datasetRecord($item['row'] ?? [], 'Geometry Dash Level Dataset');
 }
 
 function fetchOfficialLevel(int $levelId): ?array {
@@ -201,7 +205,7 @@ function fetchOfficialLevel(int $levelId): ?array {
         'extras' => 0,
         'secret' => 'Wmfd2893gb7',
     ]);
-    $text = remoteRequest(OFFICIAL_LEVEL_URL, 15, $body);
+    $text = remoteRequest(OFFICIAL_LEVEL_URL, 12, $body);
     if (trim($text) === '-1') return null;
     if (str_starts_with(ltrim($text), '<')) {
         throw new RuntimeException('The official Geometry Dash server rejected the request.');
@@ -214,7 +218,7 @@ function fetchOfficialLevel(int $levelId): ?array {
     $encoded = (string)($fields['4'] ?? '');
     if ($encoded === '') return null;
     return [
-        'id' => (int)($fields['1'] ?? $levelId),
+        'id' => (int)($fields['1'] ?? 0),
         'name' => (string)($fields['2'] ?? "Level {$levelId}"),
         'stars' => (int)($fields['18'] ?? 0),
         'likes' => (int)($fields['14'] ?? 0),

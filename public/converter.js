@@ -4,6 +4,10 @@
   const canvas = document.getElementById("replayCanvas");
   const ctx = canvas.getContext("2d");
   const gdTextures = window.GDNN_TEXTURES;
+  const scrub = document.getElementById("scrub");
+  scrub.oninput = () => {
+    if (replay && !recording) drawFrame(replay.frames[Number(scrub.value)]);
+  };
   const fileInput = document.getElementById("fileInput");
   const serverLogs = document.getElementById("serverLogs");
   const fpsInput = document.getElementById("fpsInput");
@@ -18,7 +22,7 @@
   const VIEW_H = 720;
   const FLOOR_Y = 590;
   const PLAYER = 34;
-  const CODE_KIND = { 1: "spike", 2: "block", 3: "gap", 4: "pad", 5: "orb", 6: "speed", 7: "portal", 8: "slope", 9: "saw", 10: "hazard", 11: "modifier" };
+  const CODE_KIND = { 1: "spike", 2: "block", 3: "gap", 4: "pad", 5: "orb", 6: "speed", 7: "portal", 8: "slope", 9: "saw", 10: "hazard", 11: "modifier", 12: "pickup", 13: "decoration", 14: "unknown", 15: "trigger", 16: "text", 17: "particle", 18: "start", 19: "finish" };
 
   let replay = null;
   let recording = false;
@@ -177,6 +181,7 @@
       dualVy: value[11] === "" || value[11] === undefined ? 0 : Number(value[11]),
       dualGravity: Number(value[12]) || 0,
       size: Number(value[13]) || PLAYER,
+      mirror: !!value[15],
     };
   }
 
@@ -200,6 +205,7 @@
       flipX: (Number(value[10]) & 1) !== 0,
       flipY: (Number(value[10]) & 2) !== 0,
       sourceId: Number(value[11]) || 0,
+      opacity: value[12] ?? 1, noTouch: !!value[13], tint: value[14] || "",
     };
   }
 
@@ -243,6 +249,7 @@
           }
           const text = await response.text();
           loadReplay(text, log.name);
+          for (const child of serverLogs.querySelectorAll("button")) child.setAttribute("aria-pressed", String(child === button));
         } catch (error) {
           replay = null;
           recordButton.disabled = true;
@@ -259,12 +266,15 @@
   function loadReplay(text, name) {
     try {
       replay = parseJsonl(text);
+      scrub.max = replay.frames.length - 1;
+      scrub.value = 0;
+      scrub.disabled = false;
       recordButton.disabled = false;
       downloadLink.hidden = true;
       loadState.textContent = name || "Loaded";
       frameState.textContent = `${replay.frames.length.toLocaleString()} frames`;
       recordState.textContent = "Ready";
-      converterMessage.textContent = `Best run: generation ${replay.bestRun.generation}, agent ${replay.bestRun.agent}, ${Math.floor(replay.bestRun.fitness).toLocaleString()} px.`;
+      converterMessage.textContent = `Best run: generation ${replay.bestRun.generation}, agent ${replay.bestRun.agent}, fitness ${Math.floor(replay.bestRun.fitness).toLocaleString()}.`;
       drawFrame(replay.frames[0]);
     } catch (error) {
       replay = null;
@@ -278,62 +288,26 @@
 
   function drawEmpty() {
     drawBackground(0);
-    drawFloor([], 0);
+    window.GDNN_scene.sample(ctx, 0);
     ctx.fillStyle = "rgba(243, 247, 251, 0.7)";
     ctx.font = "28px system-ui, sans-serif";
-    ctx.fillText("Load a GDNN JSONL log", 56, 96);
+    ctx.fillText("Choose a training log to preview the best run", 56, 96);
   }
 
   function drawFrame(frame) {
     const cameraX = frame.cameraX;
+    ctx.save();
+    if (frame.focus.mirror) { ctx.translate(VIEW_W, 0); ctx.scale(-1, 1); }
     drawBackground(cameraX);
     drawFloor(frame.obstacles, cameraX);
     drawObstacles(frame.obstacles, cameraX, frame.t * 1000);
     drawAgents(frame.agents, frame.focus, cameraX);
+    ctx.restore();
     drawOverlay(frame);
   }
 
   function drawBackground(cameraX) {
-    if (gdTextures?.drawBackground(ctx, cameraX, VIEW_W, VIEW_H)) {
-      return;
-    }
-    const gradient = ctx.createLinearGradient(0, 0, 0, VIEW_H);
-    gradient.addColorStop(0, "#07101a");
-    gradient.addColorStop(0.55, "#111721");
-    gradient.addColorStop(1, "#080a0e");
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-
-    ctx.save();
-    ctx.globalAlpha = 0.36;
-    ctx.strokeStyle = "#233449";
-    ctx.lineWidth = 1;
-    const offset = -((cameraX * 0.22) % 80);
-    for (let x = offset; x < VIEW_W + 90; x += 80) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x - 140, FLOOR_Y);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 0.26;
-    ctx.strokeStyle = "#34505e";
-    for (let y = 90; y < FLOOR_Y; y += 74) {
-      ctx.beginPath();
-      ctx.moveTo(0, y + Math.sin((cameraX + y) * 0.004) * 9);
-      ctx.lineTo(VIEW_W, y + Math.sin((cameraX + y + VIEW_W) * 0.004) * 9);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    ctx.save();
-    ctx.fillStyle = "rgba(95, 201, 243, 0.10)";
-    for (let i = 0; i < 7; i += 1) {
-      const w = 190 + i * 34;
-      const x = ((i * 293 - cameraX * (0.08 + i * 0.012)) % (VIEW_W + w)) - w;
-      const y = 88 + i * 47;
-      ctx.fillRect(x, y, w, 3);
-    }
-    ctx.restore();
+    if (!gdTextures?.drawBackground(ctx, cameraX, VIEW_W, VIEW_H)) window.GDNN_scene.sky(ctx, false);
   }
 
   function drawFloor(obstacles, cameraX) {
@@ -360,16 +334,7 @@
     if (gdTextures?.drawGround(ctx, startX, endX, cameraX, FLOOR_Y, VIEW_H)) {
       return;
     }
-    const x = startX - cameraX;
-    const w = endX - startX;
-    ctx.fillStyle = "#202b36";
-    ctx.fillRect(x, FLOOR_Y, w, VIEW_H - FLOOR_Y);
-    ctx.fillStyle = "#35e39b";
-    ctx.fillRect(x, FLOOR_Y, w, 4);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.05)";
-    for (let gx = Math.floor(startX / 42) * 42; gx < endX; gx += 42) {
-      ctx.fillRect(gx - cameraX, FLOOR_Y + 18, 2, VIEW_H - FLOOR_Y - 18);
-    }
+    window.GDNN_scene.floor(ctx, startX - cameraX, endX - startX, cameraX);
   }
 
   function drawGap(gap, cameraX) {
@@ -382,16 +347,14 @@
 
   function drawObstacles(obstacles, cameraX, now) {
     for (const item of obstacles) {
-      if (gdTextures?.drawObject(ctx, item, cameraX, now)) {
+      ctx.save();
+      ctx.globalAlpha *= (item.opacity ?? 1) * (item.noTouch ? .35 : 1);
+      if (window.GDNN_drawMarker(ctx, item, cameraX) || gdTextures?.drawObject(ctx, item, cameraX, now)
+        || window.GDNN_scene.obstacle(ctx, item, cameraX)) {
+        ctx.restore();
         continue;
       }
-      if (item.kind === "spike") {
-        drawSpike(item, cameraX);
-      } else if (item.kind === "block") {
-        drawBlock(item, cameraX);
-      } else if (item.kind === "slope") {
-        drawSlope(item, cameraX);
-      } else if (item.kind === "saw") {
+      if (item.kind === "saw") {
         drawSaw(item, cameraX);
       } else if (item.kind === "hazard") {
         drawDamageBlock(item, cameraX);
@@ -404,10 +367,12 @@
       } else if (item.kind === "speed" || item.kind === "portal") {
         drawPortal(item, cameraX);
       }
+      ctx.restore();
     }
   }
 
   function challengeColor(item) {
+    if (item.tint && item.kind === 'block') return item.tint;
     if (item.challenge >= 3) {
       return "#ff5c7a";
     }
@@ -418,47 +383,6 @@
       return "#5fc9f3";
     }
     return "#e9eef4";
-  }
-
-  function drawSpike(item, cameraX) {
-    const x = item.x - cameraX;
-    const y = item.y ?? FLOOR_Y - item.h;
-    ctx.save();
-    ctx.translate(x + item.w / 2, y + item.h / 2);
-    ctx.rotate((item.rotation || 0) * Math.PI / 180);
-    ctx.scale(item.flipX ? -1 : 1, item.flipY ? -1 : 1);
-    ctx.fillStyle = challengeColor(item);
-    ctx.strokeStyle = "rgba(0, 0, 0, 0.34)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-item.w / 2, item.h / 2);
-    ctx.lineTo(0, -item.h / 2);
-    ctx.lineTo(item.w / 2, item.h / 2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function drawBlock(item, cameraX) {
-    const x = item.x - cameraX;
-    const y = item.y ?? FLOOR_Y - item.h;
-    ctx.save();
-    ctx.translate(x + item.w / 2, y + item.h / 2);
-    ctx.rotate((item.rotation || 0) * Math.PI / 180);
-    ctx.fillStyle = challengeColor(item);
-    ctx.fillRect(-item.w / 2, -item.h / 2, item.w, item.h);
-    ctx.fillStyle = "rgba(5, 8, 12, 0.42)";
-    ctx.fillRect(-item.w / 2 + 4, -item.h / 2 + 4, Math.max(0, item.w - 8), Math.max(0, item.h - 8));
-    ctx.strokeStyle = "rgba(255,255,255,0.24)";
-    ctx.lineWidth = 1.5;
-    for (let stripe = -item.w / 2 + 10; stripe < item.w / 2; stripe += 16) {
-      ctx.beginPath();
-      ctx.moveTo(stripe, -item.h / 2 + 5);
-      ctx.lineTo(stripe - 8, item.h / 2 - 5);
-      ctx.stroke();
-    }
-    ctx.restore();
   }
 
   function drawDamageBlock(item, cameraX) {
@@ -505,25 +429,6 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(letter, 0, 1);
-    ctx.restore();
-  }
-
-  function drawSlope(item, cameraX) {
-    const x = item.x - cameraX;
-    ctx.save();
-    ctx.translate(x + item.w / 2, item.y + item.h / 2);
-    ctx.rotate((item.rotation || 0) * Math.PI / 180);
-    ctx.scale(item.flipX ? -1 : 1, item.flipY ? -1 : 1);
-    ctx.fillStyle = "#5fc9f3";
-    ctx.strokeStyle = "#dff7ff";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-item.w / 2, item.h / 2);
-    ctx.lineTo(item.w / 2, item.h / 2);
-    ctx.lineTo(item.w / 2, -item.h / 2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
     ctx.restore();
   }
 
@@ -668,6 +573,7 @@
   }
 
   function drawModeShape(mode, x, y, size, active) {
+    if (mode === "cube") return window.GDNN_scene.bot(ctx, size);
     const half = size / 2;
     if (mode === "ship") {
       ctx.beginPath();
@@ -749,8 +655,8 @@
     ctx.fillText(`Generation ${frame.generation}`, 44, 60);
     ctx.fillStyle = "#98a8b8";
     ctx.font = "17px system-ui, sans-serif";
-    ctx.fillText(`Alive ${frame.alive}  Best ${Math.floor(frame.bestFitness).toLocaleString()} px`, 44, 91);
-    ctx.fillText(`Difficulty ${Math.round(frame.difficulty * 100)}%`, 44, 116);
+    ctx.fillText(`Alive ${frame.alive}  Fitness ${Math.floor(frame.bestFitness).toLocaleString()}`, 44, 91);
+    ctx.fillText(`Progress ${Math.round(frame.difficulty * 100)}%`, 44, 116);
     ctx.restore();
   }
 
@@ -868,6 +774,7 @@
       const elapsed = (performance.now() - started) / 1000;
       const sourceT = firstT + elapsed * playback;
       cursor = findFrameAt(frames, sourceT, cursor);
+      scrub.value = cursor;
       drawFrame(interpolateFrame(frames, cursor, sourceT));
       if (manualFrames) {
         videoTrack.requestFrame();
@@ -925,7 +832,18 @@
     if (recording) return;
     if (replay) drawFrame(replay.frames[0]); else drawEmpty();
   });
-  recordButton.addEventListener("click", recordReplay);
+  recordButton.addEventListener("click", async () => {
+    scrub.disabled = fileInput.disabled = serverLogs.inert = true;
+    try { await recordReplay(); }
+    catch (error) {
+      recording = false;
+      recordButton.disabled = !replay;
+      recordState.textContent = "Error";
+      converterMessage.textContent = error.message;
+    } finally {
+      scrub.disabled = fileInput.disabled = serverLogs.inert = false;
+    }
+  });
   drawEmpty();
   loadServerLogs();
 })();

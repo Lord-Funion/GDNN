@@ -2,26 +2,23 @@
 
 GDNN's endless generator uses a compact gameplay grammar derived from the public [Geometry Dash Level Dataset](https://huggingface.co/datasets/yusp48/geometry-dash-levels). The dataset is a February 2026 scrape of rated and featured levels from the Geometry Dash servers.
 
-## Import a level by ID
+## Import and coverage
 
-Choose **Level ID** in the trainer and enter the numeric ID of a public level. The local Python server and hosted PHP API first query the public rated-level dataset, then try Geometry Dash's public level download endpoint. Successful responses are cached so the same level does not need to be downloaded for every run.
+**Level ID** checks a local cache, then tries the public download endpoint, the filtered level dataset and its preview. Both servers check identity and decompress compressed records before caching them. Downloads can still fail or be rate limited. **Local file** works without a download. XML exports must contain one unencrypted k4 field. The browser limits input to 32 MiB, decoded data to 64 MiB and the inventory to 400,000 records.
 
-The browser decodes the level string and builds collision geometry from the authored object positions. Imported layouts retain:
+The inspector retains each nonempty object section, including repeated properties, duplicate placements, unknown IDs and malformed rows. The header uses the last value for repeated keys. A separate simulation index uses only active objects. Positions outside ±100 million or missing ID/X/Y fields stay in the inventory without geometry. Rendering caps scale magnitude at 256.
 
-- True solid blocks, outlines, invisible blocks, and slopes.
-- Spikes, pits, saws, monsters, and rectangular damage blocks.
-- Yellow, blue, pink, red, and spider pads.
-- Yellow, blue, pink, green, black, red, dash, gravity-dash, spider, and teleport orbs.
-- Cube, ship, ball, UFO, wave, robot, spider, and swing portals.
-- Gravity, size, dual, mirror, speed, and paired teleport portals.
-- D, J, S, H, and F modifier blocks plus directional and radial force zones.
-- The authored start mode, start size, start speed, scale, rotation, and flips.
+| Feature | Trainer behavior |
+| --- | --- |
+| Blocks, slopes, spikes, saws, damage blocks | Geometric approximations with individual placements, flips, rotation and scale |
+| Pads, orbs, portals, modifiers | Mode-specific movement, contact-based speed, one-way teleport links and approximate interaction areas |
+| Move, Rotate, Alpha, direct RGB color channels | Linear interpolation at 60 simulation steps per second, one pivot per group |
+| Toggle, Spawn, Count, Instant Count, Pickup, End | One-shot events, basic group membership, delays and counters isolated per agent |
+| Text, particles, decorations and unknown IDs | Schematic drawing. No Touch stays visible and inactive. Replays use a T marker for text and omit its contents |
+| Other triggers | Positions and properties retained. No execution of shader, audio, camera, advanced control or other unimplemented triggers |
+| Platformer, reverse or rotated starts, no active objects | Inspection and export only |
 
-Collision uses a strict gameplay-object catalog instead of treating every block-looking texture as solid. Fake spikes, 3D lines, block design pieces, particles, and other decoration are ignored. The importer also honors the level-string **No Touch** property, so an authored object whose hitbox was disabled cannot become an invisible wall in GDNN.
-
-Decoration, color and pulse triggers, music, lighting, text, camera effects, and backgrounds are ignored. Trigger-controlled movement, rotation, scaling, collision toggles, and platformer mode are not simulated. Dual mode is a simplified mirrored second body, and some unusual hazard shapes use conservative triangle, rectangle, or circle hitboxes. This mode reproduces the static gameplay layout and core autoscroller behavior; it is not a byte-for-byte Geometry Dash simulator.
-
-Only public levels available from one of the configured data sources can be imported. A server may temporarily reject a request because of upstream rate limits or availability. Cached levels continue to work during an outage.
+The player uses a fixed vertical play area. Dual mode has one controller and a mirrored second body. Reverse actions, exact hitboxes, complex easing, repeat triggers, target following, dynamic camera height, some pickup options and advanced nested interactions are incomplete. The preview shows initial placements. Training uses the focused agent's world. The best-run logger reconstructs trigger effects from that agent's events. Large scenes with many moving groups or dense overlapping geometry may reduce simulation speed or produce very large logs.
 
 ## Current sources
 

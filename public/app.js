@@ -11,9 +11,6 @@
   const speedInput = document.getElementById("speedInput");
   const speedValue = document.getElementById("speedValue");
   const logFpsInput = document.getElementById("logFpsInput");
-  const levelModeInput = document.getElementById("levelModeInput");
-  const levelIdField = document.getElementById("levelIdField");
-  const levelIdInput = document.getElementById("levelIdInput");
   const formError = document.getElementById("formError");
   const stopButton = document.getElementById("stopButton");
   const restartButton = document.getElementById("restartButton");
@@ -39,8 +36,8 @@
   const NETWORK = { version: 2, inputs: 32, hidden: 24, outputs: 2 };
   const MODES = ["cube", "ship", "ball", "ufo", "wave", "robot", "spider", "swing"];
   const MODE_CODE = Object.fromEntries(MODES.map((mode, index) => [mode, index]));
-  const KIND_CODE = { spike: 1, block: 2, gap: 3, pad: 4, orb: 5, speed: 6, portal: 7, slope: 8, saw: 9, hazard: 10, modifier: 11 };
-  const CODE_KIND = { 1: "spike", 2: "block", 3: "gap", 4: "pad", 5: "orb", 6: "speed", 7: "portal", 8: "slope", 9: "saw", 10: "hazard", 11: "modifier" };
+  const KIND_CODE = { spike: 1, block: 2, gap: 3, pad: 4, orb: 5, speed: 6, portal: 7, slope: 8, saw: 9, hazard: 10, modifier: 11, pickup: 12, decoration: 13, unknown: 14, trigger: 15, text: 16, particle: 17, start: 18, finish: 19 };
+  const CODE_KIND = { 1: "spike", 2: "block", 3: "gap", 4: "pad", 5: "orb", 6: "speed", 7: "portal", 8: "slope", 9: "saw", 10: "hazard", 11: "modifier", 12: "pickup", 13: "decoration", 14: "unknown", 15: "trigger", 16: "text", 17: "particle", 18: "start", 19: "finish" };
   const SENSE_KINDS = new Set(["spike", "saw", "hazard", "portal", "pad", "orb", "modifier"]);
   const RATED_PATTERNS = window.GDNN_RATED_PATTERNS || {
     motifs: [{ sourceId: 0, offsets: [0], weight: 1 }],
@@ -49,7 +46,18 @@
   };
 
   let trainer = null;
-  let demoLevel = null;
+  const previewName = document.getElementById("previewName");
+  const pausePreview = document.getElementById("pausePreview");
+  const viewport = document.getElementById("viewport");
+  let preview = null;
+  let paused = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  let previewTime = 0, lastFrame = 0;
+  function setStage(running) {
+    document.body.classList.toggle("running", running);
+    canvas.height = running ? VIEW_H : 320;
+    pausePreview.hidden = running;
+    previewName.textContent = running ? trainer.level.name || "Endless" : preview?.name || "Demo course";
+  }
   let lastHudUpdate = 0;
 
   function clamp(value, min, max) {
@@ -364,164 +372,6 @@
     }
   }
 
-  class ImportedLevel {
-    constructor(data) {
-      this.mode = "imported";
-      this.id = data.id;
-      this.name = data.name;
-      this.stars = data.stars;
-      this.likes = data.likes;
-      this.source = data.source;
-      this.sourceUrl = data.sourceUrl;
-      this.objectCount = data.objectCount;
-      this.gameplayObjectCount = data.gameplayObjectCount;
-      this.length = data.length;
-      this.startSpeed = data.startSpeed;
-      this.startMode = MODES.includes(data.startMode) ? data.startMode : "cube";
-      this.startMini = Boolean(data.startMini);
-      this.items = data.items;
-      for (const item of this.items) {
-        if (item.kind === "spike") itemPolygon(item, "triangle");
-        if (item.kind === "slope") itemPolygon(item, "slope");
-        if ((item.kind === "block" || item.kind === "hazard") && item.rotation) itemPolygon(item, "rectangle");
-      }
-      this.speedChanges = this.items.filter((item) => item.kind === "speed"
-        || (item.kind === "portal" && item.subtype === "speed"));
-      this.bucketSize = 300;
-      this.buckets = buildSpatialBuckets(this.items, this.bucketSize);
-      this.modifierItems = this.items.filter((item) => item.kind === "modifier");
-      this.modifierBuckets = buildSpatialBuckets(this.modifierItems, this.bucketSize);
-      this.visualItems = simplifyImportedItems(this.items);
-      this.visualBuckets = buildSpatialBuckets(this.visualItems, this.bucketSize);
-      this.senseItems = this.visualItems
-        .filter((item) => item.kind !== "speed")
-        .sort((left, right) => left.x - right.x);
-    }
-
-    ensureUntil() {}
-
-    isGapAt() {
-      return false;
-    }
-
-    itemsNear(startX, endX) {
-      return querySpatialBuckets(this.buckets, this.bucketSize, startX, endX);
-    }
-
-    modifiersNear(startX, endX) {
-      if (this.modifierItems.length === 0) return this.modifierItems;
-      return querySpatialBuckets(this.modifierBuckets, this.bucketSize, startX, endX);
-    }
-
-    visualItemsNear(startX, endX) {
-      return querySpatialBuckets(this.visualBuckets, this.bucketSize, startX, endX);
-    }
-
-    nextHazards(x, count, agentY = FLOOR_Y - PLAYER) {
-      const hazards = [];
-      const start = lowerBoundByX(this.senseItems, x - 8);
-      for (let index = start; index < this.senseItems.length; index += 1) {
-        const item = this.senseItems[index];
-        if (item.x > x + 1600) break;
-        if (!SENSE_KINDS.has(item.kind)
-          && (Math.max(item.w, item.h) < 18 || item.y + item.h < agentY - 100 || item.y > agentY + 180)) continue;
-        if (hazards.some((previous) => previous.kind === item.kind && Math.abs(previous.x - item.x) < 7)) continue;
-        hazards.push(item);
-        if (hazards.length >= count) break;
-      }
-      while (hazards.length < count) {
-        hazards.push({ kind: "spike", x: x + 900, y: FLOOR_Y - 40, w: 30, h: 40, challenge: 0 });
-      }
-      return hazards;
-    }
-
-    snapshot(startX, endX) {
-      const items = this.visualItemsNear(startX, endX);
-      if (items.length <= 180) return items.map(encodeItem);
-      const important = items.filter((item) => !["block", "slope"].includes(item.kind));
-      const structure = items.filter((item) => item.kind === "block" || item.kind === "slope")
-        .sort((left, right) => right.w * right.h - left.w * left.h)
-        .slice(0, Math.max(0, 180 - important.length));
-      return [...important, ...structure].sort((left, right) => left.x - right.x).map(encodeItem);
-    }
-
-    speedAt(x) {
-      let speed = this.startSpeed;
-      for (const change of this.speedChanges) {
-        if (change.x > x) break;
-        speed = change.speed || change.value || speed;
-      }
-      return speed;
-    }
-
-    progressAt(x) {
-      return clamp(x / Math.max(1, this.length), 0, 1);
-    }
-
-    isComplete(x) {
-      return x >= this.length;
-    }
-  }
-
-  function buildSpatialBuckets(items, bucketSize) {
-    const buckets = new Map();
-    for (const item of items) {
-      const first = Math.floor(item.x / bucketSize);
-      const last = Math.floor((item.x + item.w) / bucketSize);
-      for (let bucket = first; bucket <= last; bucket += 1) {
-        if (!buckets.has(bucket)) buckets.set(bucket, []);
-        buckets.get(bucket).push(item);
-      }
-    }
-    return buckets;
-  }
-
-  function querySpatialBuckets(buckets, bucketSize, startX, endX) {
-      const found = new Map();
-      const first = Math.floor(startX / bucketSize);
-      const last = Math.floor(endX / bucketSize);
-      for (let bucket = first; bucket <= last; bucket += 1) {
-        for (const item of buckets.get(bucket) || []) {
-          if (item.x + item.w >= startX && item.x <= endX) found.set(item.id, item);
-        }
-      }
-      return [...found.values()].sort((left, right) => left.x - right.x);
-  }
-
-  function lowerBoundByX(items, x) {
-    let low = 0;
-    let high = items.length;
-    while (low < high) {
-      const middle = (low + high) >> 1;
-      if (items[middle].x < x) low = middle + 1; else high = middle;
-    }
-    return low;
-  }
-
-  function simplifyImportedItems(items) {
-    const result = [];
-    const seen = new Set();
-    for (const item of items) {
-      const grid = item.kind === "slope" ? 8 : 3;
-      const key = [
-        item.kind,
-        item.sourceId || 0,
-        item.subtype || "",
-        Math.round(item.x / grid),
-        Math.round(item.y / grid),
-        Math.round(item.w / grid),
-        Math.round(item.h / grid),
-        Math.round((item.rotation || 0) / 3),
-        item.flipX ? 1 : 0,
-        item.flipY ? 1 : 0,
-      ].join(":");
-      if (seen.has(key)) continue;
-      seen.add(key);
-      result.push(item);
-    }
-    return result;
-  }
-
   function encodeItem(item) {
     const value = typeof item.value === "number" ? round(item.value, 3) : (item.value || "");
     return [
@@ -537,6 +387,7 @@
       Number.isFinite(item.targetY) ? round(item.targetY, 1) : "",
       (item.flipX ? 1 : 0) | (item.flipY ? 2 : 0),
       Number(item.sourceId) || 0,
+      item.opacity ?? 1, +!!item.noTouch, item.tint || "",
     ];
   }
 
@@ -548,13 +399,16 @@
     }
 
     reset(level) {
+      this.world = level.fork?.();
       this.mode = MODES.includes(level.startMode) ? level.startMode : "cube";
       this.mini = Boolean(level.startMini);
-      this.size = this.mini ? MINI_PLAYER : PLAYER;
-      this.x = 0;
+      this.size = this.world ? (this.mini ? 18 : 30) : (this.mini ? MINI_PLAYER : PLAYER);
+      this.x = this.world ? -this.size / 2 : 0;
       this.y = FLOOR_Y - this.size;
       this.vy = 0;
-      this.gravity = 1;
+      this.gravity = level.startGravity || 1;
+      if (this.gravity === -1) this.y = CEILING_Y;
+      if (["ship", "ufo", "wave", "swing"].includes(this.mode)) this.y = (CEILING_Y + FLOOR_Y - this.size) / 2;
       this.alive = true;
       this.grounded = true;
       this.action = 0;
@@ -572,15 +426,21 @@
       this.usedPortals = new Set();
       this.completed = false;
       this.rotation = 0;
-      this.mirror = false;
+      this.mirror = !!level.startMirror;
       this.dual = false;
       this.dualBody = null;
       this.dashAngle = null;
+      if (level.startDual) setDual(this, true);
     }
 
     step(level) {
       if (!this.alive) return null;
 
+      if (this.world) {
+        level = this.world;
+        level.advance(this.x + this.size / 2);
+        if (level.finished) return this.complete(level);
+      }
       const outputs = this.brain.forward(makeInputs(this, level));
       this.previousAction = this.action;
       this.action = outputs[0] >= 0.5 ? 1 : 0;
@@ -622,9 +482,9 @@
 
       for (const item of items) {
         if (item.kind !== "portal" || this.usedPortals.has(item.id)) continue;
-        if (rectsOverlap(this.x, this.y, this.size, this.size, item.x, item.y, item.w, item.h)) {
+        if (touches(item, this.x, this) || (this.dualBody && touches(item, this.x, this.dualBody))) {
           this.usedPortals.add(item.id);
-          activatePortal(this, item);
+          activatePortal(this, item, level);
         }
       }
 
@@ -793,6 +653,8 @@
         }
         return item.kind;
       }
+      if ((item.kind === "pickup" || (item.kind === "trigger" && item.p[11] === "1" && item.p[62] !== "1"))
+        && touches(item, agent.x, body)) level.fire(item);
       if (item.kind === "pad" && !agent.usedBoosts.has(item.id)
         && rectsOverlap(agent.x, body.y, body.size, body.size, item.x, item.y - 8, item.w, item.h + 16)) {
         agent.usedBoosts.add(item.id);
@@ -801,7 +663,7 @@
       if (item.kind === "orb" && pressed && !agent.usedBoosts.has(item.id)) {
         const dx = agent.x + body.size / 2 - (item.x + item.w / 2);
         const dy = body.y + body.size / 2 - (item.y + item.h / 2);
-        if (Math.hypot(dx, dy) <= 52) {
+        if (Math.hypot(dx, dy) <= body.size * .75 + Math.max(item.w, item.h) * .95) {
           agent.usedBoosts.add(item.id);
           activateOrb(agent, body, item, level, items);
         }
@@ -889,6 +751,7 @@
   }
 
   function activateOrb(agent, body, item, level, items) {
+    if (item.subtype === "toggle") return level.fire(item);
     const base = jumpPower(level.speedAt(agent.x)) * orbModeMultiplier(agent.mode);
     if (item.subtype === "blue") {
       body.vy = -body.gravity * base * 0.4;
@@ -918,7 +781,14 @@
     return { ship: 0.72, ball: 0.7, ufo: 0.72, robot: 0.9, spider: 0.7, swing: 0.6 }[mode] || 1;
   }
 
-  function activatePortal(agent, item) {
+  function touches(item, x, body) {
+    return item.rotation
+      ? polygonRectHit(itemPolygon(item, "rectangle"), x, body.y, body.size, body.size)
+      : rectsOverlap(x, body.y, body.size, body.size, item.x, item.y, item.w, item.h);
+  }
+
+  function activatePortal(agent, item, level) {
+    if (item.subtype === "speed") level.speed = item.value;
     if (item.subtype === "mode" && MODES.includes(item.value)) {
       agent.mode = item.value;
       agent.grounded = false;
@@ -933,7 +803,8 @@
       setDual(agent, item.value === "on");
     } else if (item.subtype === "mirror") {
       agent.mirror = item.value === "on";
-    } else if (item.subtype === "teleport-blue" || item.subtype === "teleport-orange") {
+    } else if (item.subtype === "teleport-blue") {
+      if (Number.isFinite(item.targetX)) agent.x = item.targetX - agent.size / 2;
       if (Number.isFinite(item.targetY)) agent.y = item.targetY - agent.size / 2;
     }
   }
@@ -942,7 +813,7 @@
     if (agent.mini === mini) return;
     const oldSize = agent.size;
     agent.mini = mini;
-    agent.size = mini ? MINI_PLAYER : PLAYER;
+    agent.size = agent.world ? (mini ? 18 : 30) : (mini ? MINI_PLAYER : PLAYER);
     agent.y += (oldSize - agent.size) / 2;
     if (agent.dualBody) {
       agent.dualBody.y += (agent.dualBody.size - agent.size) / 2;
@@ -1042,7 +913,7 @@
   }
 
   function solidSurfaceAt(item, x, gravity) {
-    if (x < item.x - 2 || x > item.x + item.w + 2) return null;
+    if (!item.rotation && (x < item.x - 2 || x > item.x + item.w + 2)) return null;
     if (item.kind === "block" && !item.rotation) return gravity === 1 ? item.y : item.y + item.h;
     const points = itemPolygon(item, item.kind === "slope" ? "slope" : "rectangle");
     const intersections = [];
@@ -1161,7 +1032,14 @@
       if (this.failed || this.inFlight || !this.sessionId || this.queue.length === 0) {
         return;
       }
-      const batch = this.queue.splice(0, 200);
+      let bytes = 0;
+      let count = 0;
+      for (const event of this.queue) {
+        bytes += JSON.stringify(event).length;
+        if (count && (bytes > 2_000_000 || count >= 200)) break;
+        count++;
+      }
+      const batch = this.queue.splice(0, count);
       this.inFlight = true;
       try {
         const response = await fetch("api/session/log", {
@@ -1183,7 +1061,7 @@
     }
 
     async flushAll() {
-      while (!this.failed && this.queue.length > 0) {
+      while (!this.failed && (this.queue.length > 0 || this.inFlight)) {
         await this.flush();
         if (this.inFlight) {
           await new Promise((resolve) => setTimeout(resolve, 30));
@@ -1232,7 +1110,7 @@
       this.settings = settings;
       this.seed = settings.seed;
       this.rng = new Rng(settings.seed ^ 0xa5a5a5a5);
-      this.level = settings.levelData ? new ImportedLevel(settings.levelData) : new Level(settings.seed);
+      this.level = settings.levelData ? new window.GDNN_ImportedLevel(settings.levelData) : new Level(settings.seed);
       this.population = settings.population;
       this.generation = 0;
       this.generationTick = 0;
@@ -1245,10 +1123,11 @@
       this.lastFrameLog = 0;
       this.logIntervalMs = 1000 / settings.logFps;
       this.bestEverFitness = 0;
+      this.furthest = 0;
       this.bestEverBrain = null;
       this.bestEverGeneration = 0;
       this.stagnantGenerations = 0;
-      this.courseKey = this.level.mode === "imported" ? `level-${this.level.id}` : "endless";
+      this.courseKey = this.level.mode === "imported" ? `layout3-${this.level.id}-${this.level.fingerprint}` : "endless";
       this.storedChampion = loadChampion(this.courseKey);
       this.logger = new TrainingLogger();
     }
@@ -1263,15 +1142,18 @@
           simSpeed: this.settings.simSpeed,
           logFps: this.settings.logFps,
           floorY: FLOOR_Y,
-          player: PLAYER,
+          player: this.level.mode === "imported" ? 30 : PLAYER,
           gravity: GRAVITY,
           modes: MODES,
           mapData: this.level.mode === "imported" ? {
-            mode: "level-id",
+            mode: this.settings.courseMode === "file" ? "local-file" : "level-id",
             id: this.level.id,
             name: this.level.name,
             source: this.level.source,
             objects: this.level.gameplayObjectCount,
+            records: this.level.objectCount,
+            unsupportedTriggers: this.level.unsupported,
+            fingerprint: this.level.fingerprint,
             length: round(this.level.length, 1),
           } : {
             mode: "endless",
@@ -1332,6 +1214,7 @@
           continue;
         }
         const reason = agent.step(this.level);
+        this.furthest = Math.max(this.furthest, agent.maxX);
         const trajectoryFrame = Math.floor(this.generationTick * this.settings.logFps / 60);
         const previousTrajectoryFrame = Math.floor((this.generationTick - 1) * this.settings.logFps / 60);
         if (this.generationTick === 1 || trajectoryFrame > previousTrajectoryFrame || reason) {
@@ -1408,8 +1291,10 @@
     }
 
     emitBestRun(agent) {
+      const playback = agent.world ? this.level.fork(agent.world.history) : this.level;
       for (const state of agent.trajectory) {
         const [tick, ...snapshot] = state;
+        playback.seek?.(tick);
         const x = snapshot[1];
         const y = snapshot[2];
         const cameraX = Math.max(0, x - 260);
@@ -1422,12 +1307,12 @@
           bestFitness: round(agent.fitness, 2),
           generationBest: round(agent.fitness, 2),
           runFitness: round(agent.fitness, 2),
-          speed: round(this.level.speedAt(x), 3),
+          speed: round(snapshot[14] || playback.speedAt(x), 3),
           difficulty: round(this.level.progressAt(x), 4),
           cameraX: round(cameraX, 1),
           focus: snapshot,
           agents: [snapshot],
-          obstacles: this.level.snapshot(cameraX - 120, cameraX + VIEW_W + 160),
+          obstacles: playback.snapshot(cameraX - 120, cameraX + VIEW_W + 160, encodeItem),
         });
       }
     }
@@ -1466,12 +1351,12 @@
         alive: this.aliveCount(),
         bestFitness: round(this.bestEverFitness, 2),
         generationBest: round(focus.fitness, 2),
-        speed: round(this.level.speedAt(focus.x), 3),
+        speed: round((focus.world || this.level).speedAt(focus.x), 3),
         difficulty: round(this.level.progressAt(focus.x), 4),
         cameraX: round(cameraX, 1),
         focus: encodeAgent(focus),
         agents,
-        obstacles: this.level.snapshot(cameraX - 120, cameraX + VIEW_W + 160),
+        obstacles: (focus.world || this.level).snapshot(cameraX - 120, cameraX + VIEW_W + 160, encodeItem),
       });
     }
 
@@ -1517,6 +1402,8 @@
       agent.dualBody ? round(agent.dualBody.vy, 2) : "",
       agent.dualBody?.gravity || 0,
       agent.size,
+      agent.world?.speed || 0,
+      +agent.mirror,
     ];
   }
 
@@ -1564,27 +1451,9 @@
       population: Math.floor(population),
       simSpeed: Math.floor(simSpeed),
       logFps: Math.floor(logFps),
-      courseMode: levelModeInput.checked ? "level" : "endless",
+      courseMode: window.GDNN_inspector.mode(),
       seed: (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0,
     };
-  }
-
-  async function importLevelFromForm() {
-    const levelId = Math.floor(Number(levelIdInput.value));
-    if (!Number.isFinite(levelId) || levelId <= 0) {
-      throw new Error("Enter a valid Geometry Dash level ID.");
-    }
-    const response = await fetch(`api/level?id=${encodeURIComponent(levelId)}`);
-    let data;
-    try {
-      data = await response.json();
-    } catch (error) {
-      throw new Error("The level importer returned an invalid response.");
-    }
-    if (!response.ok || !data.ok || !data.level) {
-      throw new Error(data.error || `Could not import level ${levelId}.`);
-    }
-    return window.GDNN_GD_IMPORT.buildLevel(data.level);
   }
 
   async function startTraining(event) {
@@ -1602,30 +1471,26 @@
 
     const submitButton = launchForm.querySelector("button[type='submit']");
     submitButton.disabled = true;
-    runState.textContent = settings.courseMode === "level" ? "Loading level" : "Starting";
+    runState.textContent = settings.courseMode !== "endless" ? "Loading level" : "Starting";
 
-    if (settings.courseMode === "level") {
-      try {
-        settings.levelData = await importLevelFromForm();
-      } catch (error) {
-        formError.textContent = error.message;
-        submitButton.disabled = false;
-        runState.textContent = "Idle";
-        return;
-      }
+    if (settings.courseMode !== "endless") {
+      settings.levelData = await window.GDNN_inspector.load();
+      if (!settings.levelData || settings.levelData.inspectionOnly) return;
+      submitButton.disabled = true;
     }
 
-    trainer = new Trainer(settings);
     try {
+      trainer = new Trainer(settings);
       await trainer.start();
     } catch (error) {
       formError.textContent = "Could not start training.";
       console.error(error);
       submitButton.disabled = false;
-      runState.textContent = "Idle";
+      runState.textContent = "Ready";
       return;
     }
 
+    setStage(true);
     launchOverlay.style.display = "none";
     submitButton.disabled = false;
     stopButton.disabled = false;
@@ -1648,11 +1513,12 @@
     await trainer.stop(reason);
 
     const best = trainer.level.mode === "imported"
-      ? Math.min(trainer.bestEverFitness, trainer.level.length)
-      : trainer.bestEverFitness;
+      ? Math.min(trainer.furthest, trainer.level.length)
+      : trainer.furthest;
     const levelLabel = trainer.level.mode === "imported" ? `${trainer.level.name}, ` : "";
     finishSummary.textContent = `${levelLabel}${formatInt(best)} px, ${trainer.generation} generations, ${formatInt(trainer.simTick)} sim ticks`;
     finishPanel.hidden = false;
+    openLogLink.hidden = !trainer.logger.logUrl;
     if (trainer.logger.logUrl) {
       openLogLink.href = trainer.logger.logUrl;
       logState.textContent = "Saved";
@@ -1669,6 +1535,7 @@
     logState.textContent = "No log";
     timerText.textContent = "0h 0m 00s";
     trainer = null;
+    setStage(false);
   }
 
   function tick(now) {
@@ -1703,73 +1570,46 @@
     const focus = trainer.focusAgent();
     generationText.textContent = String(trainer.generation);
     aliveText.textContent = String(trainer.aliveCount());
-    const best = Math.max(trainer.bestEverFitness, focus ? focus.fitness : 0);
+    const best = trainer.furthest;
     bestText.textContent = formatInt(trainer.level.mode === "imported" ? Math.min(best, trainer.level.length) : best);
-    difficultyText.textContent = `${Math.round(trainer.level.progressAt(focus ? focus.x : trainer.bestEverFitness) * 100)}%`;
+    difficultyText.textContent = `${Math.round(trainer.level.progressAt(focus ? focus.x : trainer.furthest) * 100)}%`;
     if (trainer.active) {
       timerText.textContent = formatRemaining(trainer.endWall - now);
     }
   }
 
   function draw(now) {
-    const focus = trainer && trainer.focusAgent();
-    const demoX = ((now || 0) * 0.18) % 5200;
-    const cameraX = focus ? Math.max(0, focus.x - 260) : Math.max(0, demoX - 260);
-    const level = trainer ? trainer.level : demoLevel;
+    if (!trainer) {
+      if (!paused) previewTime += Math.min(45, now - lastFrame);
+      lastFrame = now;
+      ctx.save();
+      ctx.translate(0, -318);
+      window.GDNN_scene.sky(ctx, true);
+      if (preview) {
+        const range = Math.max(0, preview.length - 1100);
+        const offset = range ? (previewTime * .1) % (range + 500) - 250 : 0;
+        const cameraX = clamp(offset, 0, range);
+        window.GDNN_scene.floor(ctx, 0, VIEW_W, cameraX);
+        drawObstacles(preview.world, cameraX, previewTime);
+      } else window.GDNN_scene.sample(ctx, previewTime);
+      ctx.restore();
+      return;
+    }
+    const focus = trainer.focusAgent();
+    const cameraX = Math.max(0, (focus?.x || 0) - 260);
+    const level = trainer.level;
     level.ensureUntil(cameraX + VIEW_W + 700);
-
+    ctx.save();
+    if (focus?.mirror) { ctx.translate(VIEW_W, 0); ctx.scale(-1, 1); }
     drawBackground(cameraX);
     drawFloor(level, cameraX);
-    drawObstacles(level, cameraX, now);
-
-    if (trainer) {
-      drawAgents(trainer.agents, cameraX, focus);
-    } else {
-      drawDemoPlayer(demoX, cameraX, now);
-    }
+    drawObstacles(focus?.world || level, cameraX, now);
+    drawAgents(trainer.agents, cameraX, focus);
+    ctx.restore();
   }
 
   function drawBackground(cameraX) {
-    if (gdTextures?.drawBackground(ctx, cameraX, VIEW_W, VIEW_H)) {
-      return;
-    }
-    const gradient = ctx.createLinearGradient(0, 0, 0, VIEW_H);
-    gradient.addColorStop(0, "#07101a");
-    gradient.addColorStop(0.55, "#111721");
-    gradient.addColorStop(1, "#080a0e");
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-
-    ctx.save();
-    ctx.globalAlpha = 0.36;
-    ctx.strokeStyle = "#233449";
-    ctx.lineWidth = 1;
-    const offset = -((cameraX * 0.22) % 80);
-    for (let x = offset; x < VIEW_W + 90; x += 80) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x - 140, FLOOR_Y);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 0.26;
-    ctx.strokeStyle = "#34505e";
-    for (let y = 90; y < FLOOR_Y; y += 74) {
-      ctx.beginPath();
-      ctx.moveTo(0, y + Math.sin((cameraX + y) * 0.004) * 9);
-      ctx.lineTo(VIEW_W, y + Math.sin((cameraX + y + VIEW_W) * 0.004) * 9);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    ctx.save();
-    ctx.fillStyle = "rgba(95, 201, 243, 0.10)";
-    for (let i = 0; i < 7; i += 1) {
-      const w = 190 + i * 34;
-      const x = ((i * 293 - cameraX * (0.08 + i * 0.012)) % (VIEW_W + w)) - w;
-      const y = 88 + i * 47;
-      ctx.fillRect(x, y, w, 3);
-    }
-    ctx.restore();
+    if (!gdTextures?.drawBackground(ctx, cameraX, VIEW_W, VIEW_H)) window.GDNN_scene.sky(ctx, false);
   }
 
   function drawFloor(level, cameraX) {
@@ -1797,16 +1637,7 @@
     if (gdTextures?.drawGround(ctx, startX, endX, cameraX, FLOOR_Y, VIEW_H)) {
       return;
     }
-    const x = startX - cameraX;
-    const w = endX - startX;
-    ctx.fillStyle = "#202b36";
-    ctx.fillRect(x, FLOOR_Y, w, VIEW_H - FLOOR_Y);
-    ctx.fillStyle = "#35e39b";
-    ctx.fillRect(x, FLOOR_Y, w, 4);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.05)";
-    for (let gx = Math.floor(startX / 42) * 42; gx < endX; gx += 42) {
-      ctx.fillRect(gx - cameraX, FLOOR_Y + 18, 2, VIEW_H - FLOOR_Y - 18);
-    }
+    window.GDNN_scene.floor(ctx, startX - cameraX, endX - startX, cameraX);
   }
 
   function drawGap(gap, cameraX) {
@@ -1825,16 +1656,14 @@
       if (item.kind === "gap") {
         continue;
       }
-      if (gdTextures?.drawObject(ctx, item, cameraX, now)) {
+      ctx.save();
+      ctx.globalAlpha *= (item.opacity ?? 1) * (item.noTouch ? .35 : 1);
+      if (window.GDNN_drawMarker(ctx, item, cameraX) || gdTextures?.drawObject(ctx, item, cameraX, now)
+        || window.GDNN_scene.obstacle(ctx, item, cameraX)) {
+        ctx.restore();
         continue;
       }
-      if (item.kind === "spike") {
-        drawSpike(item, cameraX);
-      } else if (item.kind === "block") {
-        drawBlock(item, cameraX);
-      } else if (item.kind === "slope") {
-        drawSlope(item, cameraX);
-      } else if (item.kind === "saw") {
+      if (item.kind === "saw") {
         drawSaw(item, cameraX);
       } else if (item.kind === "hazard") {
         drawDamageBlock(item, cameraX);
@@ -1847,10 +1676,12 @@
       } else if (item.kind === "speed" || item.kind === "portal") {
         drawPortal(item, cameraX);
       }
+      ctx.restore();
     }
   }
 
   function challengeColor(item) {
+    if (item.tint && item.kind === 'block') return item.tint;
     if (item.challenge >= 3) {
       return "#ff5c7a";
     }
@@ -1861,47 +1692,6 @@
       return "#5fc9f3";
     }
     return "#e9eef4";
-  }
-
-  function drawSpike(item, cameraX) {
-    const x = item.x - cameraX;
-    const y = item.y ?? FLOOR_Y - item.h;
-    ctx.save();
-    ctx.translate(x + item.w / 2, y + item.h / 2);
-    ctx.rotate((item.rotation || 0) * Math.PI / 180);
-    ctx.scale(item.flipX ? -1 : 1, item.flipY ? -1 : 1);
-    ctx.fillStyle = challengeColor(item);
-    ctx.strokeStyle = "rgba(0, 0, 0, 0.34)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-item.w / 2, item.h / 2);
-    ctx.lineTo(0, -item.h / 2);
-    ctx.lineTo(item.w / 2, item.h / 2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function drawBlock(item, cameraX) {
-    const x = item.x - cameraX;
-    const y = item.y ?? FLOOR_Y - item.h;
-    ctx.save();
-    ctx.translate(x + item.w / 2, y + item.h / 2);
-    ctx.rotate((item.rotation || 0) * Math.PI / 180);
-    ctx.fillStyle = challengeColor(item);
-    ctx.fillRect(-item.w / 2, -item.h / 2, item.w, item.h);
-    ctx.fillStyle = "rgba(5, 8, 12, 0.42)";
-    ctx.fillRect(-item.w / 2 + 4, -item.h / 2 + 4, Math.max(0, item.w - 8), Math.max(0, item.h - 8));
-    ctx.strokeStyle = "rgba(255,255,255,0.24)";
-    ctx.lineWidth = 1.5;
-    for (let stripe = -item.w / 2 + 10; stripe < item.w / 2; stripe += 16) {
-      ctx.beginPath();
-      ctx.moveTo(stripe, -item.h / 2 + 5);
-      ctx.lineTo(stripe - 8, item.h / 2 - 5);
-      ctx.stroke();
-    }
-    ctx.restore();
   }
 
   function drawDamageBlock(item, cameraX) {
@@ -1951,32 +1741,6 @@
     ctx.restore();
   }
 
-  function drawSlope(item, cameraX) {
-    const x = item.x - cameraX;
-    ctx.save();
-    ctx.translate(x + item.w / 2, item.y + item.h / 2);
-    ctx.rotate((item.rotation || 0) * Math.PI / 180);
-    ctx.scale(item.flipX ? -1 : 1, item.flipY ? -1 : 1);
-    ctx.fillStyle = "#5fc9f3";
-    ctx.strokeStyle = "#dff7ff";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-item.w / 2, item.h / 2);
-    ctx.lineTo(item.w / 2, item.h / 2);
-    ctx.lineTo(item.w / 2, -item.h / 2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = "rgba(5,8,12,0.48)";
-    ctx.beginPath();
-    ctx.moveTo(-item.w * 0.32, item.h * 0.34);
-    ctx.lineTo(item.w * 0.32, item.h * 0.34);
-    ctx.lineTo(item.w * 0.32, -item.h * 0.28);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-
   function drawSaw(item, cameraX) {
     const cx = item.x - cameraX + item.w / 2;
     const cy = item.y + item.h / 2;
@@ -1984,7 +1748,7 @@
     const inner = outer * 0.72;
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate(((performance.now() * 0.16) + item.x) * Math.PI / 180);
+    ctx.rotate((((trainer ? performance.now() : previewTime) * 0.16) + item.x) * Math.PI / 180);
     ctx.fillStyle = "#ff5c7a";
     ctx.strokeStyle = "#ffd9e0";
     ctx.lineWidth = 1.5;
@@ -2161,6 +1925,7 @@
   }
 
   function drawModeShape(mode, x, y, size, active) {
+    if (mode === "cube") return window.GDNN_scene.bot(ctx, size);
     const half = size / 2;
     if (mode === "ship") {
       ctx.beginPath();
@@ -2255,38 +2020,35 @@
     ctx.fillRect(x - half * 0.42, y + half * 0.25, half * 0.84, half * 0.18);
   }
 
-  function drawDemoPlayer(worldX, cameraX, now) {
-    const fake = {
-      x: worldX,
-      y: FLOOR_Y - PLAYER - Math.max(0, Math.sin((now || 0) * 0.006) * 76),
-      grounded: Math.sin((now || 0) * 0.006) < 0.02,
-      action: 1,
-      mode: "cube",
-      size: PLAYER,
-      rotation: (worldX / 31) * 90,
-    };
-    drawAgent(fake.x - cameraX, fake.y, fake, true);
+  function updatePause() {
+    const title = paused ? "Play preview" : "Pause preview";
+    pausePreview.title = title;
+    pausePreview.setAttribute("aria-label", title);
+    pausePreview.querySelector("path").setAttribute("d", paused ? "M6 4l13 8-13 8z" : "M8 5v14M16 5v14");
   }
-
-  function syncCourseMode() {
-    levelIdField.hidden = !levelModeInput.checked;
-    levelIdInput.disabled = !levelModeInput.checked;
-  }
+  pausePreview.onclick = () => { paused = !paused; updatePause(); };
+  document.getElementById("helpButton").onclick = () => document.getElementById("guide").showModal();
+  document.getElementById("closeHelp").onclick = () => document.getElementById("guide").close();
+  document.getElementById("expand").onclick = async () => {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await viewport.requestFullscreen();
+  };
+  window.GDNN_inspector.onPreview = data => {
+    preview = data ? { name: data.name, length: data.length, world: new window.GDNN_ImportedLevel(data).fork() } : null;
+    previewTime = 0;
+    previewName.textContent = preview?.name || "Demo course";
+  };
 
   function syncSpeedValue() {
-    speedValue.value = speedInput.value;
+    speedValue.value = speedInput.value + "×";
   }
 
   launchForm.addEventListener("submit", startTraining);
   stopButton.addEventListener("click", () => stopTraining("stopped"));
   restartButton.addEventListener("click", resetUi);
-  for (const input of launchForm.querySelectorAll("input[name='courseMode']")) {
-    input.addEventListener("change", syncCourseMode);
-  }
   speedInput.addEventListener("input", syncSpeedValue);
 
-  demoLevel = new Level(24681357);
-  syncCourseMode();
+  updatePause();
   syncSpeedValue();
   requestAnimationFrame(tick);
 })();

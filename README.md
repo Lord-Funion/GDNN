@@ -1,6 +1,14 @@
 # GDNN
 
-GDNN is a dependency-free Geometry Dash inspired AI trainer. It can generate an endless course or import the gameplay layout of a public Geometry Dash level by ID, train deterministic neural-network agents with neuroevolution, log their movement to JSONL, and turn the best run into a browser-recorded video.
+GDNN trains neural agents on forward-scrolling obstacle courses. Load a public Geometry Dash layout by ID, inspect a local export, or let the generator build an endless course. The trainer uses a schematic renderer and approximate physics.
+
+## Inspect a course
+
+1. Choose **Level ID** or **Local file**, then **Load level**. Local files can be raw strings, compressed base64 strings, GDNN records, dataset JSON, download responses or single-level XML exports.
+2. Check the panoramic preview and overview. Expand **Object inspector** and filter by an ID or kind such as `portal`. **Export all records** saves the header map and original object sections as JSON.
+3. Set a duration, population, simulation speed and log sampling rate. Select **Start training**. Use **Video studio** to open a saved run, scrub the timeline and record WebM.
+
+Every nonempty object section stays in the inventory, even when the trainer has no behavior for it. An active object count is not a fidelity guarantee. See [coverage and limitations](docs/MAP_DATA.md). No music is loaded.
 
 ## Run
 
@@ -16,19 +24,17 @@ On Windows, the local server automatically looks for Steam app `322170` and prep
 
 The copied RobTop files live in ignored `public/local-assets/` and are never part of Git. When that directory is unavailable, including on the public website, GDNN automatically uses its original canvas artwork.
 
-Choose **Level ID** under **Course** and enter a public Geometry Dash level ID to train on its layout. For example, `6508283` imports ReTraY. The first request is fetched from public level data and cached in `level-cache/`; later local runs can use the cached copy.
-
-Imported courses preserve true solids, slopes, spikes, saws, damage blocks, pads, orbs, speed changes, gravity, size, dual, teleport, all eight mode portals, D/J/S/H/F letter blocks, and force zones. Cube, ship, ball, UFO, wave, robot, spider, and swing each use separate controls and physics. Objects marked **No Touch**, fake hazards, decorative block pieces, music, color effects, and visual triggers are omitted from collision. See [`docs/MAP_DATA.md`](docs/MAP_DATA.md) for the exact supported subset and limitations.
+Level ID mode uses the Python or PHP service. Validated responses stay fresh for six hours. An older validated copy can be used when all sources fail. A local export can be inspected without these services. Training sends log data including visible geometry to the configured logger.
 
 ## Neural-network training
 
 Every agent uses a `32 -> 24 -> 2` feed-forward neural network. Its actions are deterministic: randomness creates the first population and mutates children between generations, but it is never injected into a live agent's movement. Fitness rewards progress, survival, and passed gameplay objects. The best agents survive, breed through crossover, and receive adaptive mutations; a small number of fresh networks maintain diversity.
 
-The best network is stored in browser local storage separately for endless mode and each imported level. Future sessions seed most of their population from that champion, so training continues to build on earlier runs instead of starting from zero. The complete design is in [`docs/TRAINING.md`](docs/TRAINING.md).
+The best network is stored in browser local storage separately for endless mode and each imported layout fingerprint. Future sessions seed most of their population from that champion, so training continues to build on earlier runs instead of starting from zero. The complete design is in [`docs/TRAINING.md`](docs/TRAINING.md).
 
 ## Video Converter
 
-Open the converter from the app toolbar, or go to `/converter`. Pick one of the JSONL logs from `logs/` or upload a log file. The converter finds the highest-fitness run in that training session, shows only its winning agent, and records that run into a `.webm` video using your browser. Playback stays at GD real-time (1x), while video frame rate is adjustable from 12 to 60 FPS. Positions are interpolated from dedicated champion trajectory samples. Mode, gravity, size, dual state, rotation, portals, slopes, and hazards are replayed. Older GDNN logs are supported using their available snapshots.
+Open Video studio from the app toolbar, or go to `/converter`. Pick one of the JSONL logs from `logs/` or upload a log file. The converter finds the highest-fitness run in that training session, shows only its winning agent, and records that run into a `.webm` video using your browser. Playback stays at GD real-time (1x), while video frame rate is adjustable from 12 to 60 FPS. Positions are interpolated from dedicated champion trajectory samples. Mode, gravity, size, dual state, rotation, portals, slopes, and hazards are replayed. Older GDNN logs are supported using their available snapshots.
 
 ## Rated-level generator
 
@@ -75,7 +81,10 @@ The resulting site serves the manifest at `/GDNN/local-assets/gd/manifest.json`,
 - `level_import.py`: remote level lookup and local cache.
 - `public/index.html`: trainer UI.
 - `public/app.js`: game, neural network, AI training, and logger client.
-- `public/gd-level.js`: Geometry Dash level decoder and layout converter.
+- `public/gd-codec.js` and `public/gd-level.js` decode the input and compile the level.
+- `public/gd-world.js` indexes objects and handles per-agent interactions.
+- `public/inspector.js` provides the course report and record export.
+- `public/scene.js` and `public/gd-markers.js` provide shared procedural art and object markers.
 - `public/data/gameplay-objects.js`: generated collision-safe object catalog.
 - `public/converter.html`: log-to-video page.
 - `public/converter.js`: replay parser and WebM recorder.
@@ -86,3 +95,15 @@ The resulting site serves the manifest at `/GDNN/local-assets/gd/manifest.json`,
 - `tools/install_gd_textures.py`: Steam discovery and local-only texture manifest installer.
 - `tools/package_public_site.py`: tracked-site packager with opt-in local texture inclusion.
 - `logs/`: generated training logs.
+
+## Tests
+
+Use Node 22 or newer and Python 3.11 or newer. The core tests need no remote service.
+
+```
+node --test tests/levels.test.cjs tests/trainer.test.cjs
+python -m unittest discover -s tests -v
+php -l public/api.php
+```
+
+Set `LEVEL_FILE` to the path of a raw, header-bearing level string to add a source-count check. A suitable small external fixture is [test-gd-level](https://github.com/slukedev/test-gd-level/blob/213447239f0c7b08854356061f6176e735ee4cb0/level.txt). No external levels are bundled.

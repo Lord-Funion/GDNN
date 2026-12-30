@@ -43,6 +43,7 @@
   ]);
   const ORB_TYPES = new Map([
     [36, "yellow"],
+    [1594, "toggle"],
     [84, "blue"],
     [141, "pink"],
     [1022, "green"],
@@ -62,7 +63,7 @@
     [2866, "gravity-flip"],
     [3645, "force-circle"],
   ]);
-  const TELEPORT_IDS = new Set([747, 2064, 2902]);
+  const TELEPORT_IDS = new Set([747, 749, 2064, 2902]);
   const SOLID_IDS = new Set(CATALOG.solids || []);
   const SLOPE_IDS = new Set(CATALOG.slopes || []);
   const SPIKE_IDS = new Set(CATALOG.spikes || []);
@@ -84,263 +85,154 @@
     return Number.isFinite(parsed) ? parsed : fallback;
   }
 
-  function properties(text) {
-    const values = text.split(",");
-    const result = {};
-    for (let index = 0; index + 1 < values.length; index += 2) {
-      result[values[index]] = values[index + 1];
-    }
-    return result;
+  const TRIGGERS = new Set(CATALOG.triggerIds);
+  const PICKUPS = new Set(CATALOG.pickupIds);
+  const INTERACTIVE = new Set([899, 901, 1007, 1049, 1268, 1346, 1611, 1811, 1817, 3600]);
+  const KNOWN = new Set();
+  for (const [a, b] of CATALOG.knownRanges) for (let i = a; i <= b; i++) KNOWN.add(i);
+
+  function describe(id) {
+    if (SPEEDS.has(id)) return ["portal", "speed", SPEEDS.get(id)];
+    if (MODE_PORTALS.has(id)) return ["portal", "mode", MODE_PORTALS.get(id)];
+    if (STATE_PORTALS.has(id)) return ["portal", ...STATE_PORTALS.get(id)];
+    if (TELEPORT_IDS.has(id)) return ["portal", id === 747 || id === 2902 ? "teleport-blue" : "teleport-orange"];
+    if (PAD_TYPES.has(id)) return ["pad", PAD_TYPES.get(id)];
+    if (ORB_TYPES.has(id)) return ["orb", ORB_TYPES.get(id)];
+    if (MODIFIER_TYPES.has(id)) return ["modifier", MODIFIER_TYPES.get(id)];
+    if (SOLID_IDS.has(id)) return ["block"];
+    if (SLOPE_IDS.has(id)) return ["slope"];
+    if (SPIKE_IDS.has(id)) return ["spike"];
+    if (SAW_IDS.has(id)) return ["saw"];
+    if (RECT_HAZARD_IDS.has(id)) return ["hazard"];
+    if (PICKUPS.has(id)) return ["pickup", [142, 1329].includes(id) ? "coin" : "item"];
+    if (id === 3643) return ["pickup", "switch"];
+    if (id === 914) return ["text"];
+    if (id === 31) return ["start"];
+    if (id === 34 || id === 1931) return ["finish"];
+    if (TRIGGERS.has(id)) return ["trigger"];
+    if (CATALOG.particleRanges.some(([a, b]) => id >= a && id <= b)) return ["particle"];
+    return [KNOWN.has(id) ? "decoration" : "unknown"];
   }
 
-  async function decodeLevelString(encoded) {
-    if (encoded.includes(";") && (encoded.startsWith("kA") || encoded.startsWith("kS"))) {
-      return encoded;
+  function dimensions(kind, id) {
+    if (kind === "spike") return spikeSize(id);
+    if (kind === "saw") return { w: sawSize(id), h: sawSize(id) };
+    if (kind === "portal") return { w: 26, h: 82 };
+    if (kind === "pad") return { w: GRID, h: 12 };
+    if (kind === "orb") return { w: 28, h: 28 };
+    return { w: WIDE_SLOPES.has(id) ? GRID * 2 : GRID, h: GRID };
+  }
+
+  function compile(record) {
+    const { id, x, y, p } = record;
+    const [kind, subtype, value] = describe(id);
+    const uniform = number(p[32], 1) || 1;
+    const sx = number(p[128], uniform) || uniform;
+    const sy = number(p[129], uniform) || uniform;
+    const size = dimensions(kind, id);
+    const w = size.w * Math.min(256, Math.abs(sx));
+    const h = size.h * Math.min(256, Math.abs(sy));
+    const groups = [...new Set([p[33], ...(p[57] || "").split(".")].map(Number)
+      .filter(n => Number.isSafeInteger(n) && n > 0))];
+    const noTouch = p[121] === "1";
+    const passive = ["decoration", "unknown", "text", "particle", "start", "finish"].includes(kind);
+    const supportedTrigger = INTERACTIVE.has(id) && (id !== 899 || (+p[23] > 0 && !+p[50]));
+    const active = !noTouch && !passive && (kind !== "trigger" || supportedTrigger);
+    return {
+      id: record.index + 1, sourceId: id, kind, subtype, active, noTouch, groups, p,
+      x: x - w / 2, y: FLOOR_Y - y - h / 2, w, h,
+      rotation: ((number(p[6]) % 360) + 360) % 360,
+      flipX: (p[4] === "1") !== (sx < 0), flipY: (p[5] === "1") !== (sy < 0),
+      reverse: p[117] === "1", z: number(p[24]), order: number(p[25]),
+      value: kind === "modifier" ? clamp(Math.abs(number(p[10], 1)), 0.1, 10) : value,
+      label: kind === "text" ? window.GDNN_CODEC.label(p[31]) : "",
+      challenge: ["block", "slope"].includes(kind) ? 1 : ["spike", "saw", "hazard"].includes(kind) ? 2 : 0,
+    };
+  }
+
+  function pairPortals(items) {
+    const exits = new Map();
+    const key = item => Number(item.p[108]) || item.groups[0] || 0;
+    for (const item of items) {
+      if (item.subtype !== "teleport-orange" || item.synthetic) continue;
+      for (const group of new Set([key(item), ...item.groups])) {
+        if (!exits.has(group)) exits.set(group, []);
+        exits.get(group).push(item);
+      }
     }
-    if (typeof DecompressionStream === "undefined") {
-      throw new Error("This browser cannot decompress Geometry Dash level data.");
-    }
-    const normalized = encoded.replace(/-/g, "+").replace(/_/g, "/");
-    const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
-    let binary;
-    try {
-      binary = atob(padded);
-    } catch (error) {
-      throw new Error("The imported level string is not valid base64.");
-    }
-    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-    try {
-      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-      return await new Response(stream).text();
-    } catch (error) {
-      throw new Error("The imported Geometry Dash level could not be decompressed.");
+    for (const item of items) {
+      if (item.sourceId !== 2902) continue;
+      const list = exits.get(Number(item.p[51]) || key(item));
+      if (!list?.length) continue;
+      let lo = 0, hi = list.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (list[mid].x < item.x) lo = mid + 1;
+        else hi = mid;
+      }
+      const exit = !lo || (lo < list.length && list[lo].x - item.x < item.x - list[lo - 1].x)
+        ? list[lo] : list[lo - 1];
+      item.targetX = exit.x + exit.w / 2;
+      item.targetY = exit.y + exit.h / 2;
     }
   }
 
   async function buildLevel(record) {
-    const raw = await decodeLevelString(String(record.encodedLevel || ""));
-    const sections = raw.split(";").filter(Boolean);
-    if (sections.length < 2) {
-      throw new Error("That level does not contain a usable object layout.");
+    const raw = await window.GDNN_CODEC.decode(record.encodedLevel);
+    const { header, records } = window.GDNN_CODEC.parse(raw);
+    const colors = new Map();
+    for (const channel of (header.kS38 || "").split("|")) {
+      const data = channel.split("_");
+      const parts = Object.create(null);
+      for (let i = 0; i + 1 < data.length; i += 2) parts[data[i]] = data[i + 1];
+      if (parts[6]) colors.set(parts[6], "rgb(" + [1, 2, 3].map(i => clamp(number(parts[i]), 0, 255)).join(",") + ")");
     }
-    const header = properties(sections[0]);
-    const blocks = [];
-    const others = [];
-    const seen = new Set();
-    let rawMaxX = 0;
-    let parsedObjects = 0;
-    let finishX = 0;
-
-    for (const section of sections.slice(1)) {
-      if (!section.startsWith("1,")) continue;
-      const object = properties(section);
-      const objectId = Math.floor(number(object[1]));
-      const gdX = number(object[2], NaN);
-      const gdY = number(object[3], NaN);
-      if (!objectId || !Number.isFinite(gdX) || !Number.isFinite(gdY)) continue;
-      parsedObjects += 1;
-      rawMaxX = Math.max(rawMaxX, gdX);
-
-      if (objectId === 34) {
-        finishX = Math.max(finishX, gdX);
-        continue;
+    const items = [];
+    const counts = Object.create(null);
+    let right = 0, end = Infinity, gameplay = 0, invalid = 0, disabled = 0, unsupported = 0;
+    for (const r of records) {
+      if (!r.valid) { invalid++; continue; }
+      const item = compile(r);
+      item.tint = colors.get(r.p[21]);
+      r.item = item;
+      items.push(item);
+      counts[item.kind] = (counts[item.kind] || 0) + 1;
+      if (item.active) gameplay++;
+      if (item.noTouch) disabled++;
+      if (item.kind === "trigger" && !item.active && !item.noTouch) unsupported++;
+      if (item.kind === "finish" && !item.noTouch && r.x > 0) end = Math.min(end, r.x);
+      right = Math.max(right, r.x);
+      if (r.id === 747) {
+        const offset = number(r.p[54], 90);
+        item.targetY = FLOOR_Y - r.y - offset;
+        items.push({ ...item, id: -item.id, y: item.y - offset, subtype: "teleport-orange",
+          synthetic: true, active: false, targetY: undefined });
       }
-      if (object[121] === "1") continue;
-
-      const uniformScale = clamp(Math.abs(number(object[32], 1)), 0.2, 5);
-      const scaleX = clamp(Math.abs(number(object[128], uniformScale)), 0.2, 8);
-      const scaleY = clamp(Math.abs(number(object[129], uniformScale)), 0.2, 8);
-      const rotation = normalizeRotation(number(object[6]));
-      const transform = {
-        rotation,
-        flipX: object[4] === "1",
-        flipY: object[5] === "1",
-        scaleX,
-        scaleY,
-        reverse: object[117] === "1",
-      };
-
-      if (SPEEDS.has(objectId)) {
-        const item = makeItem("portal", gdX, gdY, 26, 82, transform, objectId);
-        item.subtype = "speed";
-        item.value = SPEEDS.get(objectId);
-        others.push(item);
-        continue;
-      }
-      if (MODE_PORTALS.has(objectId)) {
-        const item = makeItem("portal", gdX, gdY, 26, 82, transform, objectId);
-        item.subtype = "mode";
-        item.value = MODE_PORTALS.get(objectId);
-        others.push(item);
-        continue;
-      }
-      if (STATE_PORTALS.has(objectId)) {
-        const [subtype, value] = STATE_PORTALS.get(objectId);
-        const item = makeItem("portal", gdX, gdY, 26, 82, transform, objectId);
-        item.subtype = subtype;
-        item.value = value;
-        others.push(item);
-        continue;
-      }
-      if (TELEPORT_IDS.has(objectId)) {
-        addTeleportItems(others, object, gdX, gdY, transform, objectId);
-        continue;
-      }
-      if (PAD_TYPES.has(objectId)) {
-        const item = makeItem("pad", gdX, gdY, GRID, 12, transform, objectId);
-        item.subtype = PAD_TYPES.get(objectId);
-        others.push(item);
-        continue;
-      }
-      if (ORB_TYPES.has(objectId)) {
-        const item = makeItem("orb", gdX, gdY, 28, 28, transform, objectId);
-        item.subtype = ORB_TYPES.get(objectId);
-        others.push(item);
-        continue;
-      }
-      if (MODIFIER_TYPES.has(objectId)) {
-        const item = makeItem("modifier", gdX, gdY, GRID, GRID, transform, objectId);
-        item.subtype = MODIFIER_TYPES.get(objectId);
-        item.value = clamp(Math.abs(number(object[10], 1)), 0.1, 10);
-        others.push(item);
-        continue;
-      }
-      if (SAW_IDS.has(objectId)) {
-        const size = sawSize(objectId) * Math.max(scaleX, scaleY);
-        others.push(makeItem("saw", gdX, gdY, size, size, { ...transform, scaleX: 1, scaleY: 1 }, objectId));
-        continue;
-      }
-      if (RECT_HAZARD_IDS.has(objectId)) {
-        others.push(makeItem("hazard", gdX, gdY, GRID, GRID, transform, objectId));
-        continue;
-      }
-      if (SPIKE_IDS.has(objectId)) {
-        const dimensions = spikeSize(objectId);
-        others.push(makeItem("spike", gdX, gdY, dimensions.w, dimensions.h, transform, objectId));
-        continue;
-      }
-      if (SLOPE_IDS.has(objectId)) {
-        const width = WIDE_SLOPES.has(objectId) ? GRID * 2 : GRID;
-        others.push(makeItem("slope", gdX, gdY, width, GRID, transform, objectId));
-        continue;
-      }
-      if (!SOLID_IDS.has(objectId)) continue;
-
-      const item = makeItem("block", gdX, gdY, GRID, GRID, transform, objectId);
-      if (item.y < -500 || item.y > FLOOR_Y + 120) continue;
-      const key = `${Math.round(item.x / 3)}:${Math.round(item.y / 3)}:${Math.round(item.w / 3)}:${Math.round(item.h / 3)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      blocks.push(item);
     }
-
-    const items = [...mergeBlocks(blocks), ...others]
-      .filter((item) => item.x > -180 && item.x < rawMaxX + 300)
-      .sort((left, right) => left.x - right.x || left.y - right.y)
-      .map((item, index) => ({ ...item, id: index + 1, challenge: challengeFor(item) }));
-    pairUnlinkedTeleports(items);
-    const gameplayMaxX = items.reduce((best, item) => Math.max(best, item.x + item.w), 0);
-    if (items.length < 3 || gameplayMaxX < 300) {
-      throw new Error("That level did not contain enough supported gameplay objects.");
-    }
-
+    items.sort((a, b) => a.x - b.x || a.id - b.id);
+    pairPortals(items);
+    const warnings = [];
+    if (invalid) warnings.push(invalid + " malformed records retained without geometry");
+    if (unsupported) warnings.push(unsupported + " triggers stored without execution");
+    if (counts.unknown) warnings.push(counts.unknown + " unclassified objects shown as markers");
+    if (items.some(i => i.sourceId === 2902 && i.targetY == null)) warnings.push("Unpaired teleport entrance");
+    if (header.kA10 === "1") warnings.push("Two-player controls are shared");
+    const inspectionOnly = header.kA22 === "1" || header.kA20 === "1" || header.kA29 === "1" || !gameplay;
+    if (inspectionOnly) warnings.push("Inspection only. Training requires forward scrolling and active objects.");
+    let fingerprint = 2166136261;
+    for (let i = 0; i < raw.length; i++) fingerprint = Math.imul(fingerprint ^ raw.charCodeAt(i), 16777619);
     return {
-      id: Number(record.id) || 0,
-      name: String(record.name || `Level ${record.id}`),
-      stars: Number(record.stars) || 0,
-      likes: Number(record.likes) || 0,
-      source: String(record.source || "Public Geometry Dash data"),
-      sourceUrl: String(record.sourceUrl || ""),
-      startSpeed: START_SPEEDS[clamp(Math.floor(number(header.kA4)), 0, 4)],
-      startMode: MODE_NAMES[clamp(Math.floor(number(header.kA2)), 0, MODE_NAMES.length - 1)],
-      startMini: header.kA3 === "1",
-      items,
-      length: Math.max(finishX || 0, gameplayMaxX + 180, rawMaxX + 60),
-      objectCount: parsedObjects,
-      gameplayObjectCount: items.length,
-      catalogVersion: Number(CATALOG.version) || 0,
+      id: Number(record.id) || 0, name: String(record.name || "Imported level"),
+      stars: number(record.stars), likes: number(record.likes),
+      source: String(record.source || "Level data") + (record.stale ? " (offline cache)" : record.cached ? " (cached)" : ""),
+      sourceUrl: String(record.sourceUrl || ""), fingerprint: (fingerprint >>> 0).toString(16),
+      startSpeed: START_SPEEDS[Number(header.kA4)] || START_SPEEDS[0],
+      startMode: MODE_NAMES[Number(header.kA2)] || "cube", startMini: header.kA3 === "1",
+      startDual: header.kA8 === "1", startGravity: header.kA11 === "1" ? -1 : 1,
+      startMirror: header.kA28 === "1", length: Number.isFinite(end) ? end : right + 180,
+      objectCount: records.length, gameplayObjectCount: gameplay, catalogVersion: CATALOG.version,
+      items, header, records, counts, invalid, disabled, unsupported, inspectionOnly, warnings,
     };
-  }
-
-  function addTeleportItems(items, object, gdX, gdY, transform, objectId) {
-    if (objectId === 747) {
-      const offset = number(object[54], 90);
-      const blue = makeItem("portal", gdX, gdY, 26, 82, transform, objectId);
-      blue.subtype = "teleport-blue";
-      blue.targetGdY = gdY + offset;
-      const orange = makeItem("portal", gdX, gdY + offset, 26, 82, transform, objectId);
-      orange.subtype = "teleport-orange";
-      orange.targetGdY = gdY;
-      items.push(blue, orange);
-      return;
-    }
-    const item = makeItem("portal", gdX, gdY, 26, 82, transform, objectId);
-    item.subtype = objectId === 2064 ? "teleport-orange" : "teleport-blue";
-    item.linkGroup = String(object[108] || object[57] || "");
-    items.push(item);
-  }
-
-  function pairUnlinkedTeleports(items) {
-    const blue = items.filter((item) => item.subtype === "teleport-blue");
-    const orange = items.filter((item) => item.subtype === "teleport-orange");
-    for (const source of [...blue, ...orange]) {
-      if (Number.isFinite(source.targetGdY)) {
-        source.targetY = FLOOR_Y - source.targetGdY;
-        continue;
-      }
-      const candidates = source.subtype === "teleport-blue" ? orange : blue;
-      const linked = candidates
-        .filter((candidate) => candidate !== source && (!source.linkGroup || candidate.linkGroup === source.linkGroup))
-        .sort((left, right) => Math.abs(left.x - source.x) - Math.abs(right.x - source.x))[0];
-      if (linked) source.targetY = linked.y + linked.h / 2;
-    }
-  }
-
-  function makeItem(kind, gdX, gdY, baseWidth, baseHeight, transform, sourceId) {
-    const width = baseWidth * transform.scaleX;
-    const height = baseHeight * transform.scaleY;
-    return {
-      kind,
-      x: gdX - width / 2,
-      y: FLOOR_Y - gdY - height / 2,
-      w: width,
-      h: height,
-      rotation: transform.rotation,
-      flipX: transform.flipX,
-      flipY: transform.flipY,
-      reverse: transform.reverse,
-      sourceId,
-    };
-  }
-
-  function normalizeRotation(value) {
-    return ((value % 360) + 360) % 360;
-  }
-
-  function mergeBlocks(blocks) {
-    const mergeable = blocks.filter((block) => block.rotation === 0 && !block.flipX && !block.flipY);
-    const mergeableSet = new Set(mergeable);
-    const fixed = blocks.filter((block) => !mergeableSet.has(block));
-    const rows = new Map();
-    for (const block of mergeable) {
-      const key = `${block.sourceId || 0}:${Math.round(block.y * 2) / 2}:${Math.round(block.h * 2) / 2}`;
-      if (!rows.has(key)) rows.set(key, []);
-      rows.get(key).push(block);
-    }
-    const merged = [...fixed];
-    for (const row of rows.values()) {
-      row.sort((left, right) => left.x - right.x);
-      let previous = null;
-      for (const block of row) {
-        if (previous && block.x <= previous.x + previous.w + 2) {
-          previous.w = Math.max(previous.x + previous.w, block.x + block.w) - previous.x;
-        } else {
-          previous = { ...block };
-          merged.push(previous);
-        }
-      }
-    }
-    return merged;
   }
 
   function spikeSize(objectId) {
@@ -357,11 +249,5 @@
     return 38;
   }
 
-  function challengeFor(item) {
-    if (item.kind === "block" || item.kind === "slope") return 1;
-    if (item.kind === "portal") return 0;
-    return 2;
-  }
-
-  window.GDNN_GD_IMPORT = { buildLevel };
+  window.GDNN_GD_IMPORT = { buildLevel, describe };
 })();
